@@ -19,12 +19,14 @@ The shared tokens in `app/design-tokens.css` retain the approved black, dark nav
 
 ## Official artwork
 
-| Source filename in the repository | Usage |
-| --- | --- |
-| `public/brand/palonex-logo.png` (806 × 993, transparent PNG) | Original gold logo-only asset in the header, homepage hero and browser icon. |
-| `public/brand/palonex-name-slogan.png` (602 × 227, opaque artwork) | Original gold wordmark on its dark navy plate. The hero and footer use a CSS viewport around the wordmark above the slogan. The original PNG and its colours are unchanged. |
+Both originals in `public/brand/` are sRGB PNGs with 96 DPI metadata. The intrinsic pixel dimensions govern responsive sizing.
 
-Both originals were introduced in commit `98168fd`. The separate Windows asset collection is outside this workspace. The repository filenames are the available source names.
+| Asset | Inspection | Placement |
+| --- | --- | --- |
+| `public/brand/palonex-logo.png` | 806 × 993. Partial and fully transparent pixels surround the metallic gold monogram. | Header monogram, homepage hero and browser icon. |
+| `public/brand/palonex-name-slogan.png` | 602 × 227. Fully opaque pixels. Gold wordmark and handwritten slogan sit on a dark navy background. | Hero and footer wordmark. The shared CSS window shows source coordinates x=78–524 and y=29–111, which excludes the slogan while keeping the original wordmark intact. |
+
+The repository contains these two originals from commit `98168fd`. The full lockup is available for placements that explicitly need the slogan. Load the header and hero artwork eagerly, and lazy-load the footer wordmark. Keep CSS height proportional and serve the original files. The dark navy backing supports the gold artwork in both themes.
 
 ## Themes
 

@@ -13,16 +13,16 @@ const navigation = [
 function Brand() {
   return (
     <Link href="/" className="brand" aria-label="PaLoNex home">
-      <Image src="/brand/palonex-logo.png" alt="" width={806} height={993} unoptimized />
+      <Image src="/brand/palonex-logo.png" alt="" width={806} height={993} loading="eager" unoptimized />
     </Link>
   );
 }
 
-export function BrandWordmark({ decorative = false }: { decorative?: boolean }) {
+export function BrandWordmark({ decorative = false, eager = false }: { decorative?: boolean; eager?: boolean }) {
   return (
     <span className="brand-wordmark">
       <Image src="/brand/palonex-name-slogan.png" alt={decorative ? "" : "PaLoNex"}
-        width={602} height={227} unoptimized />
+        width={602} height={227} loading={eager ? "eager" : "lazy"} unoptimized />
     </span>
   );
 }

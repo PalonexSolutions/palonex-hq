@@ -15,12 +15,13 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
   border: 1px solid var(--accent-border); border-radius: var(--radius-control);
   background: var(--brand-plate);
 }
-.brand img { display: block; width: 29px; height: auto; }
+.brand img { display: block; width: 31px; height: auto; }
 .brand-lockup {
-  display: block; width: min(206px, 100%); padding: 9px 12px;
+  display: block; width: min(196px, 100%); padding: 8px 10px;
   background: var(--lockup-plate); border: 1px solid var(--accent-border);
   border-radius: var(--radius-control);
 }
+/* Wordmark window in the original 602 × 227 PNG: (78, 29) to (524, 111). */
 .brand-wordmark {
   display: block; position: relative; overflow: hidden;
   aspect-ratio: 446 / 82;

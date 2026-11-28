@@ -33,8 +33,8 @@ export default function Home() {
           </div>
           <div className="home-hero-brand" aria-hidden="true">
             <Image className="home-hero-mark" src="/brand/palonex-logo.png" alt=""
-              width={806} height={993} unoptimized />
-            <BrandWordmark decorative />
+              width={806} height={993} loading="eager" unoptimized />
+            <BrandWordmark decorative eager />
           </div>
         </div>
       </section>
