@@ -17,6 +17,10 @@ The shared tokens in `app/design-tokens.css` retain the approved black, dark nav
 - Type uses the Inter/system sans stack and a fluid heading scale. The shared shell maxes out at 1184 CSS pixels, with fluid gutters from 16 to 32 pixels and section spacing from 48 to 82 pixels.
 - At 1060 pixels the header navigation moves beneath the logo and account controls. At 760 pixels the hero stacks. At 550 pixels the contact link moves into public navigation, and at 430 pixels the links form a three-column grid.
 
+## Contact and platform introductions
+
+Contact pairs the shared enquiry card with category guidance. InternHub and Connect use `PlatformIntro` for the same heading, planned status, topic list and contact action. The content grids stack below 760 CSS pixels and use the existing theme and focus tokens.
+
 ## Official artwork
 
 Both originals in `public/brand/` are sRGB PNGs with 96 DPI metadata. The intrinsic pixel dimensions govern responsive sizing.

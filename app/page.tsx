@@ -13,8 +13,8 @@ export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: {
 const pillars = [
   { name: "PaLoNex HQ", description: "Our company platform for products, research and engineering tools.", icon: Blocks, href: "/about" },
   { name: "AI SuperApp", description: "Seven AI product concepts for everyday needs.", icon: BrainCircuit, href: "/products" },
-  { name: "InternHub", description: "A planned platform for project-based learning and internships.", icon: GraduationCap, href: "/opportunities#internhub" },
-  { name: "Connect", description: "A planned community for developers to share projects and collaborate.", icon: Network, href: "/opportunities#connect" },
+  { name: "InternHub", description: "A planned platform for project-based learning and internships.", icon: GraduationCap, href: "/internhub" },
+  { name: "Connect", description: "A planned community for developers to share projects and collaborate.", icon: Network, href: "/connect" },
 ];
 
 export default function Home() {

@@ -17,35 +17,51 @@ async function deleteFixtures(email: string) {
   finally { await client.end(); }
 }
 
-test("the public form persists an enquiry and shows its reference", async ({ page }) => {
-  const email = `${randomUUID()}@example.test`;
-  try {
-    await page.goto("/#contact");
-    await page.getByLabel("Full name").fill("Test Visitor");
-    await page.getByLabel("Email address").fill(email);
-    await page.getByLabel("Company or organization (optional)").fill("Test Company");
-    await page.getByLabel("Enquiry category").selectOption("partnership");
-    await page.getByLabel("Subject").fill("Integration enquiry");
-    await page.getByLabel("Message", { exact: true }).fill("This enquiry is a test fixture.");
-    const consent = page.getByRole("checkbox", { name: /I consent/ });
-    await expect(consent).not.toBeChecked();
-    await expect(page.getByRole("link", { name: "privacy policy", exact: true })).toHaveAttribute("href", "/privacy");
-    await consent.check();
-    await page.getByRole("button", { name: "Send enquiry" }).click();
-    const success = page.getByRole("status").filter({ hasText: "Your enquiry has been received" });
-    await expect(success).toBeVisible({ timeout: 15_000 });
-    const id = await success.locator("strong").textContent();
-    const client = new pg.Client({ connectionString: database });
-    await client.connect();
+for (const path of ["/#contact", "/contact"] as const) {
+  test(`the form at ${path} persists an enquiry and shows its reference`, async ({ page }) => {
+    const email = `${randomUUID()}@example.test`;
     try {
-      const { rows } = await client.query("SELECT email, category, status, consented_at FROM palonex_private.enquiries WHERE id=$1", [id]);
-      expect(rows[0]).toMatchObject({ email, category: "partnership", status: "NEW", consented_at: expect.any(Date) });
-    } finally { await client.end(); }
-    await page.getByRole("button", { name: "Send another enquiry" }).click();
-    await expect(page.getByLabel("Email address")).toHaveValue("");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
-  } finally { await deleteFixtures(email); }
-});
+      await page.goto(path);
+      await page.getByLabel("Full name").fill("Test Visitor");
+      await page.getByLabel("Email address").fill(email);
+      await page.getByLabel("Company or organization (optional)").fill("Test Company");
+      await page.getByLabel("Enquiry category").selectOption("partnership");
+      await page.getByLabel("Subject").fill("Integration enquiry");
+      await page.getByLabel("Message", { exact: true }).fill("This enquiry is a test fixture.");
+      const consent = page.getByRole("checkbox", { name: /I consent/ });
+      await expect(consent).not.toBeChecked();
+      await expect(page.getByRole("link", { name: "privacy policy", exact: true })).toHaveAttribute("href", "/privacy");
+      await consent.check();
+      const submit = page.getByRole("button", { name: "Send enquiry" });
+      if (path === "/contact") {
+        const subject = page.getByLabel("Subject");
+        await subject.fill("   A");
+        const invalid = page.waitForResponse(response => response.url().endsWith("/api/enquiries") && response.request().method() === "POST");
+        await submit.click();
+        await expect(page.getByRole("status")).toContainText("Submitting your enquiry");
+        expect((await invalid).status()).toBe(422);
+        await expect(page.locator(".enquiry-form").getByRole("alert")).toContainText("Check the highlighted fields");
+        await expect(subject).toHaveAttribute("aria-invalid", "true");
+        await expect(subject).toHaveAccessibleDescription(/4 characters/);
+        await expect(subject).toHaveValue("   A");
+        await subject.fill("Integration enquiry");
+      }
+      await submit.click();
+      const success = page.getByRole("status").filter({ hasText: "Your enquiry has been received" });
+      await expect(success).toBeVisible({ timeout: 15_000 });
+      const id = await success.locator("strong").textContent();
+      const client = new pg.Client({ connectionString: database });
+      await client.connect();
+      try {
+        const { rows } = await client.query("SELECT email, category, status, consented_at FROM palonex_private.enquiries WHERE id=$1", [id]);
+        expect(rows[0]).toMatchObject({ email, category: "partnership", status: "NEW", consented_at: expect.any(Date) });
+      } finally { await client.end(); }
+      await page.getByRole("button", { name: "Send another enquiry" }).click();
+      await expect(page.getByLabel("Email address")).toHaveValue("");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    } finally { await deleteFixtures(email); }
+  });
+}
 
 test("HTTP contract rejects abuse and deduplicates persistent submissions", async ({ request }) => {
   const email = `${randomUUID()}@example.test`;

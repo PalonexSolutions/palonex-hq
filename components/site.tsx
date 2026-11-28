@@ -34,12 +34,12 @@ export function SiteHeader() {
         <Brand />
         <nav className="main-navigation" aria-label="Main navigation">
           {navigation.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
-          <Link className="mobile-contact" href="/#contact">Get in touch</Link>
+          <Link className="mobile-contact" href="/contact">Get in touch</Link>
         </nav>
         <div className="header-controls">
           <AccountNavigation />
           <ThemeToggle />
-          <Link className="button header-action" href="/#contact">Get in touch <ArrowRight size={15} aria-hidden /></Link>
+          <Link className="button header-action" href="/contact">Get in touch <ArrowRight size={15} aria-hidden /></Link>
         </div>
       </div>
     </header>
@@ -60,7 +60,7 @@ export function SiteFooter() {
             <strong>Company</strong>
             <Link href="/about">About PaLoNex</Link>
             <Link href="/labs">PaLoLabs</Link>
-            <Link href="/#contact">Business enquiries</Link>
+            <Link href="/contact">Business enquiries</Link>
           </div>
           <div>
             <strong>Explore</strong>

@@ -19,8 +19,8 @@ test("navigation opens the product catalog and each product is a concept", async
   await expect(page.getByRole("heading", { name: "AI product concepts" })).toBeVisible();
   await expect(page.getByText("Concept", { exact: true })).toHaveCount(7);
   await page.getByRole("link", { name: "Get in touch" }).click();
-  await expect(page).toHaveURL(/\/#contact$/);
-  await expect(page.getByRole("heading", { name: "Business enquiries" })).toBeInViewport();
+  await expect(page).toHaveURL("/contact");
+  await expect(page.getByRole("heading", { name: "Business enquiries" })).toBeVisible();
 });
 
 const productPages = [
@@ -114,7 +114,7 @@ test("saved theme is applied before external hydration scripts run", async ({ pa
 for (const theme of ["dark", "light"] as const) {
   test(`each public page and its brand artwork renders in ${theme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    const paths = ["/", "/about", "/products", "/labs", "/opportunities",
+    const paths = ["/", "/about", "/products", "/labs", "/opportunities", "/contact", "/internhub", "/connect",
       ...productPages.map(([, slug]) => `/products/${slug}`)];
 
     for (const path of paths) {
@@ -188,4 +188,31 @@ test("the hero and footer display the original gold brand artwork", async ({ pag
   await page.getByRole("button", { name: "Light theme" }).click();
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(243, 239, 229)");
   await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveCSS("color", "rgb(100, 72, 32)");
+});
+
+test("planned platform pages lead to the existing enquiry form with an editable category", async ({ page }) => {
+  await page.goto("/");
+  for (const [name, path, heading, category] of [
+    ["InternHub", "/internhub", "PaLoNex InternHub", "careers"],
+    ["Connect", "/connect", "PaLoNex Connect", "collaboration"],
+  ] as const) {
+    await page.locator("#ecosystem").getByRole("link", { name: new RegExp(`^${name}`) }).click();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByText("Planned PaLoNex platform")).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://palonexsolutions.in${path}`);
+    await page.getByRole("link", { name: `Contact us about ${name}` }).click();
+    await expect(page).toHaveURL(`/contact?category=${category}`);
+    await expect(page.locator("form.enquiry-form")).toHaveAttribute("method", "post");
+    const select = page.getByLabel("Enquiry category");
+    await expect(select).toHaveValue(category);
+    await select.selectOption("general");
+    await expect(select).toHaveValue("general");
+    await page.goto("/");
+  }
+
+  for (const query of ["?category=constructor", "?category=careers&category=collaboration"]) {
+    await page.goto(`/contact${query}`);
+    await expect(page.getByLabel("Enquiry category")).toHaveValue("");
+  }
 });

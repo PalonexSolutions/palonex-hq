@@ -192,3 +192,29 @@ h3 { font-size: 1.3rem; }
 @media (max-width: 430px) {
   .main-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0; }
 }
+
+.contact-layout, .platform-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: clamp(22px, 5vw, 64px);
+}
+.contact-layout > .enquiry-card { width: 100%; }
+.contact-layout h2, .platform-layout h2, .platform-interest h2 { font-size: clamp(1.35rem, 2.6vw, 2.2rem); }
+.contact-guide { border-top: 1px solid var(--border); padding-block: 24px; }
+.contact-guide dl { margin-block: 24px; }
+.contact-guide dt, .platform-topics dt { font-weight: 700; }
+.contact-guide dd, .contact-guide p, .platform-topics dd, .platform-interest p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 5px 0 0;
+}
+.contact-guide dd + dt { margin-top: 16px; }
+.platform-layout, .platform-interest { border-top: 1px solid var(--border); padding-block: 26px; }
+.platform-topics > div + div { margin-top: 16px; }
+.platform-interest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.platform-interest p { max-width: 58ch; }
+#internhub > .text-link, #connect > .text-link { margin-top: 14px; }
+@media (max-width: 760px) {
+  .contact-layout, .platform-layout { grid-template-columns: minmax(0, 1fr); }
+}

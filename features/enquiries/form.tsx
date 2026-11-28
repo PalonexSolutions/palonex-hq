@@ -12,7 +12,11 @@ const fields = [
 
 type Ticket = { token: string; readyAt: number; expiresAt: number };
 
-export function EnquiryForm() {
+export function EnquiryForm({ defaultCategory, headingLevel = 3 }: {
+  defaultCategory?: keyof typeof categories;
+  headingLevel?: 2 | 3;
+} = {}) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -69,11 +73,11 @@ export function EnquiryForm() {
   }
 
   return <section className="card enquiry-card" aria-labelledby="enquiry-heading">
-    <h3 id="enquiry-heading">Business enquiries</h3>
+    <Heading id="enquiry-heading">Business enquiries</Heading>
     {reference ? <>
       <p role="status">Your enquiry has been received. Reference <strong>{reference}</strong></p>
       <button type="button" className="button" onClick={() => setReference("")}>Send another enquiry</button>
-    </> : <form className="enquiry-form" onSubmit={submit}>
+    </> : <form className="enquiry-form" method="post" action="/api/enquiries" onSubmit={submit}>
       <fieldset disabled={busy}>
         {fields.map(field => <label key={field.name}>{field.label}
           <input {...errorProps(field.name)} name={field.name} type={field.name === "email" ? "email" : "text"}
@@ -82,7 +86,7 @@ export function EnquiryForm() {
           {fieldError(field.name)}
         </label>)}
         <label>Enquiry category
-          <select name="category" defaultValue="" required {...errorProps("category")}>
+          <select name="category" defaultValue={defaultCategory ?? ""} required {...errorProps("category")}>
             <option value="" disabled>Select a category</option>
             {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
