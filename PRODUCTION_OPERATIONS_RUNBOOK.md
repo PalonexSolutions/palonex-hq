@@ -38,8 +38,37 @@ During approved processing, watch for repeated health failures, terminal identit
      curl --config - --fail-with-body "$PALONEX_WORKER_ORIGIN/api/internal/notifications"
    ```
 
-   For verification or recovery, use `/api/internal/identity-mail` within the link lifetime. One call processes at most five due jobs and does not bypass leases, backoff or expiry. Review the result before running another batch.
+   For an approved identity batch, use `GET /api/internal/identity-mail` within the link lifetime. It can process up to five due verification or reset jobs. For a controlled verification delivery, use the single-job POST below. Review the result before running another batch.
 3. Restore `MAIL_WORKERS_ENABLED=false`, redeploy the Production settings and verify an authenticated request returns `{"status":"paused"}`. Anonymous and invalid bearer requests return 401 throughout. Review Vercel project settings for any previously registered jobs or external triggers. Disable stale triggers before enabling manual processing.
+
+### Deliver one approved verification job
+
+Use this procedure only during a separately approved Production delivery window. Keep `MAIL_WORKERS_ENABLED=false` outside that window, and confirm neither worker has scheduled or external triggers before enabling the shared flag.
+
+1. Confirm `IDENTITY_EMAIL_FROM` uses the verified Resend sending domain. Request a fresh verification link for a mailbox you control. From an authorized read session, identify the message's exact queue UUID by the approved account's user ID. Use a bound parameter and retrieve only the job ID and expiry.
+
+   ```sql
+   SELECT m.id, m.expires_at
+   FROM palonex_private.identity_mail m
+   JOIN palonex_private.identity_user u ON u.id = m.user_id
+   WHERE m.user_id = $1 AND m.kind = 'verify'
+     AND u.status = 'active' AND NOT u."emailVerified"
+     AND m.expires_at > now() AND m.consumed_at IS NULL
+     AND m.payload IS NOT NULL AND m.sent_at IS NULL
+     AND m.attempts < 5 AND m.available_at <= now();
+   ```
+
+2. Enable the worker for the approved window as described above. Put the confirmed UUID in `PALONEX_VERIFY_JOB_ID` and load the matching `CRON_SECRET` from secure local tooling. Invoke the Production route with POST and JSON. The UUID goes in the request body.
+
+   ```sh
+   printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" |
+     curl --config - --fail-with-body --request POST \
+       --header 'Content-Type: application/json' \
+       --data "{\"jobId\":\"$PALONEX_VERIFY_JOB_ID\"}" \
+       'https://palonexsolutions.in/api/internal/identity-mail'
+   ```
+
+3. A `sent` count of 1 means Resend accepted the message. Confirm receipt and link usability separately. A `failed` count of 1 means the attempt failed. Review logs and respect the job's backoff. Both counts at zero mean no eligible job was claimed, which includes a job already sent, in flight, or expired. Check the selected row and its expiry before retrying. Reuse the same UUID for a retry to preserve the Resend idempotency key. Restore and verify the paused state as described above.
 
 ## Retention and recovery
 

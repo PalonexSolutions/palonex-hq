@@ -5,7 +5,7 @@ import { consentVersion } from "../../features/identity/schema.ts";
 import { getDatabase } from "../../lib/server/database.ts";
 import { currentIdentity, identityAuth, limitIdentity, requireIdentity } from "../../lib/server/identity-auth.ts";
 import { changeIdentityStatus, identityListing } from "../../lib/server/identity-admin.ts";
-import { consumeIdentityLink, deliverIdentityMail } from "../../lib/server/identity-mail.ts";
+import { consumeIdentityLink, deliverIdentityMail, enqueueIdentityEmail } from "../../lib/server/identity-mail.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error("Use a dedicated local TEST_DATABASE_URL.");
@@ -96,4 +96,57 @@ test("resend throttling is shared through PostgreSQL", async () => {
   const subject = randomUUID();
   for (let attempt = 0; attempt < 3; attempt++) await limitIdentity(request, "resend", subject);
   await assert.rejects(limitIdentity(request, "resend", subject), { status: 429 });
+});
+
+test("selected delivery only claims the specified eligible verification job", async () => {
+  const fixtureIds: string[] = [];
+  async function createJob(kind: "verify" | "reset") {
+    const address = `${randomUUID()}@example.test`;
+    const { user } = await identityAuth().api.signUpEmail({
+      body: { name: "Selected Mail Fixture", email: address, password, consentVersion, consentedAt: new Date() },
+    });
+    fixtureIds.push(user.id);
+    await enqueueIdentityEmail(kind, user.id, "synthetic-auth-token");
+    const { rows: [job] } = await db.query<{ id: string }>(
+      "SELECT id FROM palonex_private.identity_mail WHERE user_id=$1", [user.id],
+    );
+    return { id: job.id, address };
+  }
+
+  try {
+    const other = await createJob("verify");
+    const reset = await createJob("reset");
+    const expired = await createJob("verify");
+    const selected = await createJob("verify");
+    await db.query("UPDATE palonex_private.identity_mail SET expires_at=now() WHERE id=$1", [expired.id]);
+
+    const attempts: { to: string; key: string }[] = [];
+    const provider = {
+      async send(message: { to: string }, key: string) {
+        attempts.push({ to: message.to, key });
+        if (attempts.length === 1) throw new Error("Synthetic provider failure");
+      },
+    };
+    const run = (verificationJobId: string) => deliverIdentityMail(provider, "sender@example.test", { verificationJobId });
+    for (const id of [randomUUID(), reset.id, expired.id]) {
+      assert.deepEqual(await run(id), { sent: 0, failed: 0 });
+    }
+    assert.deepEqual(attempts, []);
+    assert.deepEqual(await run(selected.id), { sent: 0, failed: 1 });
+    assert.deepEqual(await run(selected.id), { sent: 0, failed: 0 });
+    await db.query("UPDATE palonex_private.identity_mail SET available_at=now() WHERE id=$1", [selected.id]);
+
+    const results = await Promise.all([run(selected.id), run(selected.id)]);
+    assert.equal(results.reduce((total, result) => total + result.sent, 0), 1);
+    assert.ok(results.every(result => result.failed === 0));
+    assert.deepEqual(await run(selected.id), { sent: 0, failed: 0 });
+    assert.deepEqual(attempts, Array.from({ length: 2 }, () => ({ to: selected.address, key: `identity-${selected.id}` })));
+
+    const { rows } = await db.query(`
+      SELECT attempts, sent_at IS NOT NULL AS sent, lease IS NULL AS released
+      FROM palonex_private.identity_mail WHERE id=ANY($1::uuid[])`, [[other.id, reset.id, expired.id]]);
+    assert.deepEqual(rows, Array.from({ length: 3 }, () => ({ attempts: 0, sent: false, released: true })));
+  } finally {
+    await db.query("DELETE FROM palonex_private.identity_user WHERE id=ANY($1::text[])", [fixtureIds]);
+  }
 });

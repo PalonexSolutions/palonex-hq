@@ -63,7 +63,7 @@ export function identityMailLink(kind: Kind, ciphertext: string, id: string) {
   return `${identityConfig().origin}/${kind === "verify" ? "verify-email" : "reset-password"}#${link}`;
 }
 
-export async function deliverIdentityMail(provider: MailProvider, from: string) {
+export async function deliverIdentityMail(provider: MailProvider, from: string, selection?: { verificationJobId: string }) {
   const db = getDatabase();
   const lease = randomUUID();
   const { rows } = await db.query<{ id: string; kind: Kind; payload: string; email: string }>(`
@@ -71,12 +71,13 @@ export async function deliverIdentityMail(provider: MailProvider, from: string) 
       SELECT m.id FROM palonex_private.identity_mail m JOIN palonex_private.identity_user u ON u.id=m.user_id
       WHERE m.expires_at>now() AND m.consumed_at IS NULL AND m.payload IS NOT NULL
         AND m.sent_at IS NULL AND m.attempts<5 AND m.available_at<=now() AND u.status='active'
-      ORDER BY m.available_at, m.id LIMIT 5 FOR UPDATE OF m SKIP LOCKED
+        AND ($3::boolean OR (m.id=$2::uuid AND m.kind='verify' AND NOT u."emailVerified"))
+      ORDER BY m.available_at, m.id LIMIT (CASE WHEN $3 THEN 5 ELSE 1 END) FOR UPDATE OF m SKIP LOCKED
     ), claimed AS (
       UPDATE palonex_private.identity_mail m SET lease=$1,attempts=attempts+1,available_at=now()+interval '2 minutes'
       FROM jobs WHERE m.id=jobs.id RETURNING m.id,m.kind,m.payload,m.user_id
     )
-    SELECT claimed.id, claimed.kind, claimed.payload,u.email FROM claimed JOIN palonex_private.identity_user u ON u.id=claimed.user_id`, [lease]);
+    SELECT claimed.id, claimed.kind, claimed.payload,u.email FROM claimed JOIN palonex_private.identity_user u ON u.id=claimed.user_id`, [lease, selection?.verificationJobId ?? null, selection === undefined]);
   const results = await Promise.all(rows.map(async row => {
     try {
       const verify = row.kind === "verify";

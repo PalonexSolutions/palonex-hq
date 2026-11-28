@@ -33,3 +33,18 @@ test("both manual worker routes refuse anonymous and invalid requests and pause 
     }
   }
 });
+
+test("single verification delivery requires the worker secret and respects the pause", async ({ request }) => {
+  const path = "/api/internal/identity-mail";
+  const data = { jobId: "24c0601d-1ed0-439a-8e78-f35d7591c0bf" };
+  expect((await request.post(path, { data })).status()).toBe(401);
+  expect((await request.post(path, { data, headers: { authorization: "Bearer incorrect" } })).status()).toBe(401);
+
+  const secret = process.env.CRON_SECRET;
+  if (secret && process.env.MAIL_WORKERS_ENABLED !== "true") {
+    const paused = await request.post(path, { data, headers: { authorization: `Bearer ${secret}` } });
+    expect(paused.status()).toBe(200);
+    expect(await paused.json()).toEqual({ status: "paused" });
+    expect(paused.headers()["cache-control"]).toContain("no-store");
+  }
+});
