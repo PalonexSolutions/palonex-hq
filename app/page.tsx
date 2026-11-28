@@ -1,50 +1,51 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, Blocks, BrainCircuit, FlaskConical, GraduationCap, Network, Terminal } from "lucide-react";
+import { ArrowDown, ArrowRight, Blocks, BrainCircuit, Braces, FlaskConical, GraduationCap, Network, Terminal } from "lucide-react";
 import { EnquiryForm } from "@/features/enquiries/form";
 import { ProductCard } from "@/components/products";
 import { products } from "@/features/ecosystem";
+import "./home.css";
 
 export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: { url: "/" } };
 
 const pillars = [
-  { name: "PaLoNex HQ", description: "The home of our products, research and engineering work.", icon: Blocks, href: "/about", status: "Company platform" },
-  { name: "AI SuperApp", description: "Seven AI product concepts for everyday needs.", icon: BrainCircuit, href: "/products", status: "Planned" },
-  { name: "InternHub", description: "Practical learning and internship opportunities for students.", icon: GraduationCap, href: "/opportunities#internhub", status: "Planned" },
-  { name: "Connect", description: "A developer community for sharing projects and building together.", icon: Network, href: "/opportunities#connect", status: "Planned" },
+  { name: "PaLoNex HQ", description: "Our company platform for products, research and engineering tools.", icon: Blocks, href: "/about" },
+  { name: "AI SuperApp", description: "Seven AI product concepts for everyday needs.", icon: BrainCircuit, href: "/products" },
+  { name: "InternHub", description: "A planned platform for project-based learning and internships.", icon: GraduationCap, href: "/opportunities#internhub" },
+  { name: "Connect", description: "A planned community for developers to share projects and collaborate.", icon: Network, href: "/opportunities#connect" },
 ];
 
 export default function Home() {
   return (
     <>
-      <section className="hero">
-        <div className="shell hero-inner">
-          <div className="hero-copy">
-            <p className="eyebrow"><span className="signal" /> PALONEX SOLUTIONS PRIVATE LIMITED</p>
-            <h1>Building with AI.<br /><span>Building for people.</span></h1>
-            <p className="lede">PaLoNex brings AI, engineering and practical learning together to help students, developers and innovators build what comes next.</p>
+      <section className="home-hero">
+        <div className="shell home-hero-inner">
+          <div className="home-hero-copy">
+            <p className="eyebrow">Palonex Solutions Private Limited</p>
+            <h1>Building with AI.<br /><span>Engineering for people.</span></h1>
+            <p className="lede">PaLoNex is a technology company developing AI product concepts, browser-based engineering tools, and practical learning opportunities.</p>
             <div className="actions">
               <Link href="#ecosystem" className="button primary">Explore the ecosystem <ArrowDown size={17} aria-hidden /></Link>
-              <Link href="/about" className="button">About PaLoNex <ArrowRight size={17} aria-hidden /></Link>
+              <Link href="/tools" className="button">Open engineering tools <ArrowRight size={17} aria-hidden /></Link>
             </div>
           </div>
-          <div className="hero-art" aria-hidden="true">
-            <Image src="/hero-gold.webp" alt="" fill preload sizes="(max-width: 760px) 100vw, 55vw" />
+          <div className="home-hero-art" aria-hidden="true">
+            <Image src="/hero-titanium.webp" alt="" fill preload sizes="(max-width: 760px) 94vw, 48vw" />
           </div>
         </div>
       </section>
 
       <section className="section ecosystem" id="ecosystem">
         <div className="shell">
-          <p className="eyebrow">THE PALONEX ECOSYSTEM</p>
+          <p className="eyebrow">The PaLoNex ecosystem</p>
           <h2>Four ways to build with PaLoNex</h2>
-          <p className="lede">Explore our company platform and what we’re planning across AI, learning and developer collaboration.</p>
-          <div className="card-grid pillars">
-            {pillars.map(({ name, description, icon: Icon, href, status }) => (
-              <Link key={name} href={href} className="card interactive">
-                <div className="card-top"><Icon size={23} aria-hidden /><ArrowRight size={17} aria-hidden /></div>
-                <h3>{name}</h3><p>{description}</p><span className="status">{status}</span>
+          <div className="ecosystem-grid">
+            {pillars.map(({ name, description, icon: Icon, href }) => (
+              <Link key={name} href={href} className="ecosystem-link">
+                <span className="ecosystem-icon"><Icon size={22} aria-hidden /></span>
+                <h3>{name}<ArrowRight size={17} aria-hidden /></h3>
+                <p>{description}</p>
               </Link>
             ))}
           </div>
@@ -53,7 +54,7 @@ export default function Home() {
 
       <section className="section shell">
         <div className="section-heading">
-          <div><p className="eyebrow">AI PRODUCTS</p><h2>AI for everyday needs</h2></div>
+          <div><p className="eyebrow">AI products</p><h2>AI for everyday needs</h2></div>
           <Link href="/products" className="text-link">See all seven concepts <ArrowRight size={17} aria-hidden /></Link>
         </div>
         <div className="card-grid three">
@@ -63,17 +64,35 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="section shell">
-        <div className="card-grid three">
-          <article className="card"><FlaskConical className="accent" aria-hidden /><h3>PaLoLabs</h3><p>Our research and innovation direction across applied AI, accessibility and engineering.</p><Link className="text-link" href="/labs">Explore PaLoLabs <ArrowRight size={16} aria-hidden /></Link></article>
-          <article className="card"><Terminal className="accent" aria-hidden /><h3>Engineering tools</h3><p>Format JSON, convert data, compare text and use secure browser utilities.</p><Link className="text-link" href="/tools">Open Engineering Tools <ArrowRight size={16} aria-hidden /></Link></article>
-          <article className="card"><GraduationCap className="accent" aria-hidden /><h3>Learning and opportunity</h3><p>Explore our plans for practical projects, internships and a learning platform for students.</p><Link className="text-link" href="/opportunities">Explore opportunities <ArrowRight size={16} aria-hidden /></Link></article>
+      <section className="section home-work">
+        <div className="shell home-work-grid">
+          <article className="home-labs">
+            <p className="eyebrow"><FlaskConical size={17} aria-hidden /> Research and innovation</p>
+            <h2>PaLoLabs</h2>
+            <p className="lede">Explore our research direction in applied AI, accessible technology, and practical engineering.</p>
+            <Link className="text-link" href="/labs">Explore PaLoLabs <ArrowRight size={17} aria-hidden /></Link>
+          </article>
+          <div>
+            <article className="home-work-row">
+              <Terminal size={23} aria-hidden />
+              <div><h3>Engineering tools</h3><p>Format JSON, convert CSV and compare text directly in your browser.</p>
+                <Link className="text-link" href="/tools">Browse the tools <ArrowRight size={16} aria-hidden /></Link>
+                <Link className="text-link" href="/tools/json"><Braces size={16} aria-hidden /> Open JSON formatter</Link>
+              </div>
+            </article>
+            <article className="home-work-row">
+              <GraduationCap size={23} aria-hidden />
+              <div><h3>Learning and opportunity</h3><p>See how we’re planning practical projects, internships and a community for developers.</p>
+                <Link className="text-link" href="/opportunities">Explore opportunities <ArrowRight size={16} aria-hidden /></Link>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 
       <section className="section closing" id="contact">
         <div className="shell closing-inner">
-          <div><p className="eyebrow">VISION AND MISSION</p><h2>Make technology more useful and accessible.</h2><p className="lede">Our mission is to create practical technology products and learning opportunities for students, developers, innovators and professionals.</p><Link className="text-link" href="/about">About the company <ArrowRight size={16} aria-hidden /></Link></div>
+          <div><p className="eyebrow">Vision and mission</p><h2>Make technology more useful and accessible.</h2><p className="lede">Our mission is to create practical technology products and learning opportunities for students, developers, innovators and professionals.</p><Link className="text-link" href="/about">About the company <ArrowRight size={16} aria-hidden /></Link></div>
           <EnquiryForm />
         </div>
       </section>

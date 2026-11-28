@@ -1,53 +1,33 @@
 # Project status
 
-## Current milestone
+## Product transformation milestone 1
 
-Milestone 7 prepares the first Vercel and Neon deployment for owner-operated preview and release.
+The public shell and homepage use a navy, cobalt and violet design system. The original PaLoNex logo, footer artwork and both persisted themes remain in use. The public website distinguishes the company platform and working tools from the planned products and platforms. Production-facing identity, staff, enquiry and email services remain within the existing application.
 
-## Completed
+## Workspace audit
 
-- Next.js App Router, TypeScript, Tailwind, ESLint, npm, and desktop/mobile Playwright configuration.
-- Responsive homepage, navigation and footer, plus About, product catalog, PaLoLabs and opportunities routes.
-- Four ecosystem pillars, a curated catalog and seven static product concept pages with dedicated metadata and sitemap entries.
-- Each product has a distinct icon and geometric illustration, audience, examples and proposed development direction.
-- Integrated the original standalone logo into navigation and browser branding and the original name and tagline artwork into the footer.
-- Added matte-black and warm-ivory themes with shared champagne-gold tokens. The navigation toggle persists the explicit preference and the initial paint follows the saved or OS preference.
-- Baseline metadata, canonical URLs, sitemap and robots directives.
-- Environment, architecture, design, deployment and testing documentation.
-- Built the Engineering Tools directory and eight browser-local utilities for JSON, CSV, text diff, Base64, URLs, SHA-256, UUIDs and text processing.
+| Feature | Current state | Required state | Priority |
+| --- | --- | --- | --- |
+| Home, global navigation, footer and responsive foundations | Complete for milestone 1. The baseline rendered at 1440 and 412 CSS pixels. Warm metallic styling and repeated card sections gave the original homepage little hierarchy. | Continue applying the shared visual hierarchy to public pages. | P1 |
+| About and company story | Partially implemented. Company positioning, vision and mission are present. Leadership is an explicit placeholder. | Publish approved company material and omit unapproved profiles. | P1 |
+| Products directory and seven detail pages | Complete as concept listings. All seven have categories, capability summaries, concept status, and navigable detail pages. | Refine presentation and retain explicit concept status until availability changes. | P1 |
+| PaLoLabs | Partially implemented. The route describes research directions and explicitly records the absence of publications. | Develop a credible research showcase from approved projects and results. | P1 |
+| InternHub and Connect | Placeholder platforms. The opportunities page provides separate sections describing both plans. | Give each a public introduction while platform work stays separate. | P1 |
+| JSON, text and data tools | Complete. Eight browser-local workspaces include JSON, CSV, encoding, diff, text operations, hashes and UUIDs. They have bounded inputs and output actions. | Preserve working tools and improve resource discovery through Explore. | P1 |
+| Unit converter | Missing. The current catalog has no unit workspace. | Add deterministic conversions, validation and copyable output. | P1 |
+| Business enquiry | Complete for current categories. Home form uses consent, server validation, signed submission tokens, rate limits and PostgreSQL persistence. | Add a dedicated Contact page using the existing interaction. Evaluate a subject field against current category routing. | P1 |
+| Insights | Missing. No article routes, content inventory, category search or editorial workflow. | Add approved content, listing and detail routes, filtering and metadata. | P2 |
+| Public identity | Complete for HQ. Registration, verification, login, session, profile and recovery use the public Better Auth realm. | Preserve identity behavior and the existing staff boundary as new functionality is added. | P0 |
+| PostgreSQL and API | Complete for existing capabilities. Three migrations, scoped grants, host-pinned TLS, health route and bounded server-side input handling. | Preserve migration history and runtime permissions. | P0 |
+| Resend and worker operations | Partially implemented operationally. Encrypted jobs, authorization, batch processing and controlled single-job identity delivery exist. Steady scheduling and end-to-end live delivery were outside this local audit. | Continue owner-operated, opt-in delivery under the Production runbook. | P0 |
+| Staff administration | Complete for the current operational scope. Staff sign-in, enquiry/search/status/notes, an audit trail, outbox monitoring and public account controls exist. | Evaluate product, research and article administration after the public content model stabilizes. | P2 |
+| SEO and performance | Partially implemented. Public routes have metadata, canonical URLs and sitemap entries. Artwork is locally served and public pages prerender where possible. | Extend metadata to new routes and measure Core Web Vitals after release. | P1 |
+| Accessibility and quality | Partially implemented. Keyboard navigation, focus, reduced-motion handling, responsive layouts and desktop/mobile regression coverage exist. | Continue manual keyboard and assistive-technology audits as routes expand. | P1 |
 
-- Built PostgreSQL migrations, private schema, enquiry form, validation, rate limits, consent, server-only enquiry access and a durable email outbox.
-- Built Better Auth staff sign-in, PostgreSQL-backed sessions and login limits, a dashboard, enquiry search and detail views, audited status changes and notes, and read-only notification monitoring.
-- Added public registration, login, verification, password recovery, profile management and audited staff controls for public accounts.
-- Added pooled and direct connection validation, explicit migration verification, scoped database grants, paused manual workers, release CI and the production runbooks.
+Audit findings are based on App Router routes, shared components, feature and server modules, SQL, quality workflows, operations documentation and a locally rendered desktop/mobile baseline. No broken route was observed in the baseline homepage checks.
 
-## Partially complete
+## Next milestone
 
-- Company narrative and initial destination pages. Leadership and approved company copy require founder input.
-- Both Hobby-incompatible five-minute schedules were removed. Delivery and retention are manual, and scheduled operation remains deferred.
+Build dedicated Contact, InternHub and Connect introductions on the shared shell, improve About and PaLoLabs with approved content, and improve discovery of the existing tools before adding the unit converter and Insights.
 
-## Pending
-
-- Insights, expanded PaLoLabs content, and dedicated InternHub and Connect pages.
-- Production identity email delivery, terms and privacy review, staff provisioning and deployment checks.
-- Founder input on leadership profiles, approved public contact details and enquiry handling.
-
-## Known issues
-
-- Production database and email settings still need provisioning and smoke tests. Staff authentication remains password-based and uses the existing maintenance process for credential recovery. Public roles are ready for future product grants. Cross-origin SSO remains future work.
-- Live Neon, hosted Preview, production HTTPS, backups and Resend have not been verified. Scheduled jobs are disabled, so the release is not production-ready.
-
-## Environment and decisions
-
-See [backend setup](BACKEND_SETUP.md) for database, email, scheduler and retention settings. See [admin setup](ADMIN_SETUP.md) for staff provisioning and grants, and [user auth setup](USER_AUTH_SETUP.md) for public sessions and identity mail.
-
-## Next recommended task
-
-Use the [production deployment guide](PRODUCTION_DEPLOYMENT_GUIDE.md) to provision an isolated preview, verify the hosted stack and approve release before routing public traffic.
-
-## Verification
-
-- Production launch requires owner access to Neon, Vercel, DNS and Resend. See the [security checklist](PRODUCTION_SECURITY_CHECKLIST.md), [environment matrix](PRODUCTION_ENVIRONMENT_MATRIX.md) and [operations runbook](PRODUCTION_OPERATIONS_RUNBOOK.md).
-- Passed clean npm installation, ESLint, TypeScript, 20 unit tests, 9 PostgreSQL integration tests, and 64 desktop/mobile Playwright checks through transaction-mode PgBouncer as the restricted runtime role.
-- The production build passed without runtime secrets. A second build with synthetic secret canaries produced no matches in client assets. The production dependency audit reported zero vulnerabilities.
-- Verified fresh migrations, clean status and replay, lock contention and checksum rejection, direct-URL precedence, maintenance grants and runtime denial of schema changes, enquiry deletion and audit updates.
+Production is the sole hosted release target. The [operations runbook](PRODUCTION_OPERATIONS_RUNBOOK.md) covers verification and the [testing guide](TESTING_GUIDE.md) covers local testing.

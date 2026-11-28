@@ -142,3 +142,22 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/brand/palonex-logo.png");
   });
 }
+
+test("the homepage exposes useful actions through the keyboard at narrow widths", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+  await expect(page.getByRole("main")).toBeFocused();
+
+  const tools = page.getByRole("link", { name: "Open engineering tools", exact: true });
+  await tools.focus();
+  await expect(tools).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/tools");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});

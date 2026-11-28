@@ -10,6 +10,8 @@ PaLoNex HQ is an independently deployable Next.js App Router application. Its pu
 | public | Optimized brand artwork |
 | tests | Desktop and mobile browser scenarios |
 
+The root layout imports shared design tokens and global primitives. Homepage-specific composition lives beside the homepage route. Keep the site shell and public content server-rendered, with client boundaries for theme, account navigation, enquiry interaction and tools.
+
 Keep interactive engineering tools in isolated client components. The shared backend runs in Next.js Node route handlers. Keep database access and enquiry operations inside server-only modules. InternHub, Connect and the AI SuperApp can integrate through explicit interfaces as those products mature.
 
 ## Engineering Tools
@@ -36,7 +38,7 @@ Use PostgreSQL with the typed `pg` query API, Zod validation and checked-in SQL 
 
 The `palonex_private` schema stores enquiries and consent, hashed rate-limit counters and notification jobs. Creation and enqueue happen atomically. Duplicate submissions are serialized by an advisory transaction lock and verified against an input fingerprint. Status updates use compare-and-set semantics and a transition table. The read service remains server-only and the admin routes require a verified staff session.
 
-Route handlers own HTTP concerns and use centralized request parsing and safe errors. The database pool is reused per warm process. Email delivery happens in a separately scheduled handler using a provider interface and durable leases. No business records are returned to public clients.
+Route handlers own HTTP concerns and use centralized request parsing and safe errors. The database pool is reused per warm process. Email delivery uses authenticated, opt-in handlers with a provider interface and durable leases. The identity route also supports explicit selection of one verification job. No business records are returned to public clients.
 
 Organizations, product data and file storage should use their own modules and migrations. Apply explicit authorization to new administrative capabilities. The current notification boundary can be reused through explicit job and provider interfaces when another product needs it.
 
@@ -57,4 +59,4 @@ One public identity directory issues stable UUIDs for future application records
 
 ## Hosted deployment
 
-Vercel uses the native Next.js configuration and a pinned, TLS-verified Neon pooled endpoint. Operator commands use separate direct credentials, and migrations never run during builds. Hosted origins are explicit per environment. Both mail worker routes are authenticated and opt-in. The Hobby deployment registers no scheduler, and retention requires a direct operator command. See the [deployment guide](PRODUCTION_DEPLOYMENT_GUIDE.md) and [operations runbook](PRODUCTION_OPERATIONS_RUNBOOK.md).
+Vercel uses the native Next.js configuration and a pinned, TLS-verified Neon pooled endpoint. Operator commands use separate direct credentials, and migrations never run during builds. Production is the sole hosted release target. Develop and test locally against disposable data. Both mail worker routes are authenticated and opt-in. The Hobby deployment registers no scheduler, and retention requires a direct operator command. See the [deployment guide](PRODUCTION_DEPLOYMENT_GUIDE.md) and [operations runbook](PRODUCTION_OPERATIONS_RUNBOOK.md).

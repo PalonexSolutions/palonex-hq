@@ -13,7 +13,8 @@ const navigation = [
 function Brand() {
   return (
     <Link href="/" className="brand" aria-label="PaLoNex home">
-      <Image src="/brand/palonex-logo.png" alt="" width={806} height={993} unoptimized />
+      <span className="brand-mark"><Image src="/brand/palonex-logo.png" alt="" width={806} height={993} unoptimized /></span>
+      <span className="brand-name">PaLoNex</span>
     </Link>
   );
 }
@@ -23,7 +24,7 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="shell header-inner">
         <Brand />
-        <nav aria-label="Main navigation">
+        <nav className="main-navigation" aria-label="Main navigation">
           {navigation.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
           <Link className="mobile-contact" href="/#contact">Get in touch</Link>
         </nav>
@@ -46,13 +47,25 @@ export function SiteFooter() {
             <Image src="/brand/palonex-name-slogan.png" alt="PaLoNex — Tools that think. Steps that work."
               width={602} height={227} unoptimized />
           </Link>
-          <p>Palonex Solutions Private Limited</p>
         </div>
-        <nav aria-label="Footer navigation">
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-          {navigation.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+        <nav className="footer-navigation" aria-label="Footer navigation">
+          <div>
+            <strong>Company</strong>
+            <Link href="/about">About PaLoNex</Link>
+            <Link href="/labs">PaLoLabs</Link>
+            <Link href="/#contact">Business enquiries</Link>
+          </div>
+          <div>
+            <strong>Explore</strong>
+            <Link href="/products">AI products</Link>
+            <Link href="/tools">Engineering tools</Link>
+            <Link href="/opportunities">Learning and community</Link>
+          </div>
         </nav>
+      </div>
+      <div className="shell footer-bottom">
+        <p>Palonex Solutions Private Limited</p>
+        <nav aria-label="Legal"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
       </div>
     </footer>
   );
