@@ -2,7 +2,7 @@
 
 ## Product transformation milestone 1
 
-The public shell and homepage use a navy, cobalt and violet design system. The original PaLoNex logo, footer artwork and both persisted themes remain in use. The public website distinguishes the company platform and working tools from the planned products and platforms. Production-facing identity, staff, enquiry and email services remain within the existing application.
+The public shell and homepage use a official matte-black, champagne-gold and warm-ivory design system, with the original dark navy brand plate. The original PaLoNex logo, wordmark artwork and both persisted themes remain in use. The public website distinguishes the company platform and working tools from the planned products and platforms. Production-facing identity, staff, enquiry and email services remain within the existing application.
 
 ## Workspace audit
 

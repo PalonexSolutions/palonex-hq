@@ -123,8 +123,8 @@ for (const theme of ["dark", "light"] as const) {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
       const artwork = [
-        [page.getByRole("link", { name: "PaLoNex home" }).locator("img"), 806, 993] as const,
-        [page.getByRole("img", { name: "PaLoNex — Tools that think. Steps that work." }), 602, 227] as const,
+        [page.getByRole("link", { name: "PaLoNex home", exact: true }).locator("img"), 806, 993] as const,
+        [page.getByRole("contentinfo").getByRole("img", { name: "PaLoNex", exact: true }), 602, 227] as const,
       ];
       for (const [image, width, height] of artwork) {
         await image.scrollIntoViewIfNeeded();
@@ -160,4 +160,32 @@ test("the homepage exposes useful actions through the keyboard at narrow widths"
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/tools");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("the hero and footer display the original gold brand artwork", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+
+  const hero = page.locator(".home-hero-brand");
+  await expect(hero.locator(".home-hero-mark")).toHaveAttribute("src", "/brand/palonex-logo.png");
+  const wordmarks = [hero.locator(".brand-wordmark"), page.getByRole("contentinfo").locator(".brand-wordmark")];
+  for (const wordmark of wordmarks) {
+    const image = wordmark.locator("img");
+    await expect(image).toHaveAttribute("src", "/brand/palonex-name-slogan.png");
+    await wordmark.scrollIntoViewIfNeeded();
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+    const visibleBottom = await image.evaluate(element => {
+      const image = element.getBoundingClientRect();
+      const frame = element.parentElement!.getBoundingClientRect();
+      return (frame.bottom - image.top) / image.height;
+    });
+    expect(visibleBottom).toBeCloseTo(111 / 227, 2);
+    await expect(wordmark).toHaveCSS("overflow", "hidden");
+  }
+
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(8, 8, 8)");
+  await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveCSS("color", "rgb(232, 213, 160)");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(243, 239, 229)");
+  await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveCSS("color", "rgb(100, 72, 32)");
 });

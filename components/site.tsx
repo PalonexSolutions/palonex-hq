@@ -13,9 +13,17 @@ const navigation = [
 function Brand() {
   return (
     <Link href="/" className="brand" aria-label="PaLoNex home">
-      <span className="brand-mark"><Image src="/brand/palonex-logo.png" alt="" width={806} height={993} unoptimized /></span>
-      <span className="brand-name">PaLoNex</span>
+      <Image src="/brand/palonex-logo.png" alt="" width={806} height={993} unoptimized />
     </Link>
+  );
+}
+
+export function BrandWordmark({ decorative = false }: { decorative?: boolean }) {
+  return (
+    <span className="brand-wordmark">
+      <Image src="/brand/palonex-name-slogan.png" alt={decorative ? "" : "PaLoNex"}
+        width={602} height={227} unoptimized />
+    </span>
   );
 }
 
@@ -43,9 +51,8 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="shell footer-inner">
         <div>
-          <Link href="/" className="brand-lockup">
-            <Image src="/brand/palonex-name-slogan.png" alt="PaLoNex — Tools that think. Steps that work."
-              width={602} height={227} unoptimized />
+          <Link href="/" className="brand-lockup" aria-label="PaLoNex home from footer">
+            <BrandWordmark />
           </Link>
         </div>
         <nav className="footer-navigation" aria-label="Footer navigation">

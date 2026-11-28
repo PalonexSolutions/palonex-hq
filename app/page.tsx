@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, Blocks, BrainCircuit, Braces, FlaskConical, GraduationCap, Network, Terminal } from "lucide-react";
 import { EnquiryForm } from "@/features/enquiries/form";
+import { BrandWordmark } from "@/components/site";
 import { ProductCard } from "@/components/products";
 import { products } from "@/features/ecosystem";
 import "./home.css";
@@ -23,15 +24,17 @@ export default function Home() {
         <div className="shell home-hero-inner">
           <div className="home-hero-copy">
             <p className="eyebrow">Palonex Solutions Private Limited</p>
-            <h1>Building with AI.<br /><span>Engineering for people.</span></h1>
+            <h1>Building with AI.{" "}<span>Engineering for people.</span></h1>
             <p className="lede">PaLoNex is a technology company developing AI product concepts, browser-based engineering tools, and practical learning opportunities.</p>
             <div className="actions">
               <Link href="#ecosystem" className="button primary">Explore the ecosystem <ArrowDown size={17} aria-hidden /></Link>
               <Link href="/tools" className="button">Open engineering tools <ArrowRight size={17} aria-hidden /></Link>
             </div>
           </div>
-          <div className="home-hero-art" aria-hidden="true">
-            <Image src="/hero-titanium.webp" alt="" fill preload sizes="(max-width: 760px) 94vw, 48vw" />
+          <div className="home-hero-brand" aria-hidden="true">
+            <Image className="home-hero-mark" src="/brand/palonex-logo.png" alt=""
+              width={806} height={993} unoptimized />
+            <BrandWordmark decorative />
           </div>
         </div>
       </section>
