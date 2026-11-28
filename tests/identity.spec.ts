@@ -13,9 +13,13 @@ async function capturedLink(email: string, kind: "verify" | "reset") {
   return result.stdout;
 }
 
-test("registration, verification, account changes, recovery and public/staff isolation", async ({ page, context, request }, info) => {
+function localIdentityDatabase() {
   if (!database || !["127.0.0.1", "localhost"].includes(new URL(database).hostname)) throw new Error("Use a dedicated local database.");
-  const db = new pg.Client({ connectionString: database });
+  return new pg.Client({ connectionString: database });
+}
+
+test("registration, verification, account changes, recovery and public/staff isolation", async ({ page, context, request }, info) => {
+  const db = localIdentityDatabase();
   const email = `${randomUUID()}@example.test`;
   const password = `First Password ${randomUUID()}`;
   const resetPassword = `Recovery Password ${randomUUID()}`;
@@ -74,7 +78,6 @@ test("registration, verification, account changes, recovery and public/staff iso
     expect((await request.post("/api/identity/verify", { headers, data: { link: new URL(verify).hash.slice(1) } })).status()).toBe(400);
 
     expect((await register()).status()).toBe(202);
-    expect((await register()).status()).toBe(429);
     await page.goto("/login?next=https://elsewhere.example.test");
     await login("wrong passphrase");
     await expect(page.locator(".identity-form").getByRole("alert")).toHaveText("Invalid email or password.");
@@ -131,6 +134,48 @@ test("registration, verification, account changes, recovery and public/staff iso
     expect((await request.post("/api/identity/profile", { headers, data: { name: "Forged" } })).status()).toBe(401);
   } finally {
     await db.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [email]);
+    await db.end();
+  }
+});
+
+test("registration limits a subject to three attempts per database window", async ({ request }) => {
+  const db = localIdentityDatabase();
+  await db.connect();
+  async function currentWindow() {
+    const { rows } = await db.query<{ bucket: string }>(
+      "SELECT date_bin('15 minutes', now(), '2000-01-01 00:00:00+00')::text AS bucket",
+    );
+    return rows[0].bucket;
+  }
+
+  try {
+    // A burst crossing a PostgreSQL window boundary cannot prove the same-window limit.
+    // Repeat only on an observed rollover, with a fresh subject.
+    for (let burst = 0; burst < 2; burst++) {
+      const email = `${randomUUID()}@example.test`;
+      const password = `Fixture password ${randomUUID()}`;
+      const data = { name: "Registration Limit Fixture", email, password, confirmation: password, website: "", consent: true };
+      try {
+        const start = await currentWindow();
+        const statuses: number[] = [];
+        let retryAfter: string | undefined;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const response = await request.post("/api/identity/register", { headers: { Origin: origin }, data });
+          statuses.push(response.status());
+          retryAfter = response.headers()["retry-after"];
+        }
+        const end = await currentWindow();
+        expect(statuses.every(status => status === 202 || status === 429)).toBe(true);
+        if (start !== end) continue;
+        expect(statuses).toEqual([202, 202, 202, 429]);
+        expect(retryAfter).toBe("900");
+        return;
+      } finally {
+        await db.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [email]);
+      }
+    }
+    throw new Error("Both registration bursts crossed a PostgreSQL rate-limit window.");
+  } finally {
     await db.end();
   }
 });
