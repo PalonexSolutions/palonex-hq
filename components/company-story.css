@@ -1,0 +1,59 @@
+.company-story .page-intro {
+  padding-block: clamp(3rem, 8vw, 7rem) clamp(2rem, 5vw, 4rem);
+}
+
+.company-story .page-intro h1 {
+  max-width: 19ch;
+  text-wrap: balance;
+}
+
+.story-section {
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  column-gap: clamp(1.5rem, 6vw, 6rem);
+  padding-block: clamp(1.75rem, 4vw, 3.5rem);
+}
+
+.story-section h2 {
+  font-size: clamp(1.4rem, 2.8vw, 2rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.story-copy {
+  color: var(--muted);
+  line-height: 1.65;
+  max-width: 62ch;
+}
+
+.story-copy > * + * {
+  margin-top: 1rem;
+}
+
+.story-copy dt,
+.story-copy strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.story-copy dd + dt,
+.story-copy li + li {
+  margin-top: .9rem;
+}
+
+.story-copy ol {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+
+.story-copy li::marker {
+  color: var(--emphasis);
+}
+
+@media (max-width: 48rem) {
+  .story-section {
+    grid-template-columns: 1fr;
+    row-gap: .8rem;
+  }
+}

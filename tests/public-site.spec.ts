@@ -216,3 +216,26 @@ test("planned platform pages lead to the existing enquiry form with an editable 
     await expect(page.getByLabel("Enquiry category")).toHaveValue("");
   }
 });
+
+for (const theme of ["dark", "light"] as const) {
+  test(`company and research pages are linked and fit the viewport in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/about");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Palonex Solutions Private Limited");
+    await expect(page.getByRole("heading", { name: "Mission and vision" })).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://palonexsolutions.in/about");
+    const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    expect(await fitsViewport()).toBe(true);
+
+    await page.getByRole("main").getByRole("link", { name: "Explore PaLoLabs" }).click();
+    await expect(page).toHaveURL("/labs");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("PaLoLabs");
+    await expect(page.getByRole("heading", { name: "Planned exploration" })).toBeVisible();
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", "https://palonexsolutions.in/labs");
+    expect(await fitsViewport()).toBe(true);
+
+    await page.getByRole("main").getByRole("link", { name: "About PaLoNex" }).click();
+    await expect(page).toHaveURL("/about");
+  });
+}
