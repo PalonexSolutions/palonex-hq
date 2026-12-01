@@ -53,4 +53,4 @@ npm run test:registration-endpoint
 docker stop palonex-registration-regression
 ```
 
-The suite starts Next.js in production mode with the restricted runtime role and paused mail workers. It submits the verification link from the local encrypted fixture directly to the verification endpoint.
+The suite starts Next.js in production mode with the restricted runtime role. Registration failure and recovery tests use paused mail workers. The delivery test restarts the local server with workers enabled and intercepts Resend requests in process using a fake provider and synthetic addresses. It checks immediate verification and reset delivery, retry through the protected GET route, expiry, and duplicate prevention.

@@ -19,11 +19,11 @@ export function POST(request: Request) {
 async function run(request: Request, singleJob: boolean) {
   try {
     if (!authorizeWorker(request)) return json({ status: "paused" });
-    let selection: { verificationJobId: string } | undefined;
+    let selection: { jobId: string; kind: "verify" } | undefined;
     if (singleJob) {
       const parsed = selectionBody.safeParse(await readJson(request, 256));
       if (!parsed.success) throw new HttpError(400, "Provide a valid verification job ID.");
-      selection = { verificationJobId: parsed.data.jobId };
+      selection = { jobId: parsed.data.jobId, kind: "verify" };
     }
     const from = process.env.IDENTITY_EMAIL_FROM;
     if (!from) throw new HttpError(503, "Identity email is not configured.");

@@ -7,6 +7,8 @@ import { registerIdentity } from "@/lib/server/register-identity";
 import { consumeIdentityLink } from "@/lib/server/identity-mail";
 import { handleError, HttpError, json, readJson } from "@/lib/server/http";
 
+export const maxDuration = 30;
+
 type Props = { params: Promise<{ operation: string }> };
 
 function parse<T>(schema: z.ZodType<T>, payload: unknown): T {

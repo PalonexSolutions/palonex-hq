@@ -1,0 +1,38 @@
+name: Production identity mail retry
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-identity-mail-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Process due identity mail
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo 'The CRON_SECRET repository secret is missing.'
+            exit 1
+          fi
+          response=$(printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
+            curl --header @- --silent --show-error --fail --max-time 40 \
+              'https://palonexsolutions.in/api/internal/identity-mail')
+          if jq -e '.status == "paused"' >/dev/null <<< "$response"; then
+            echo 'Identity mail worker is paused.'
+          elif jq -e '(.sent | type == "number") and .sent >= 0 and .failed == 0' >/dev/null <<< "$response"; then
+            echo 'Identity mail worker completed.'
+          else
+            echo 'Identity mail worker reported a failure or an unexpected response.'
+            exit 1
+          fi

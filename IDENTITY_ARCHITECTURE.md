@@ -14,7 +14,7 @@ Registration validates consent, normalizes the email, hashes the password with B
 
 Verification and recovery callbacks enqueue email in PostgreSQL. Only a random one-time grant appears in the email URL fragment. A hash of the grant is stored in the database and the underlying Better Auth token is encrypted at rest. The reset identifier is also hashed by Better Auth. The server atomically consumes the grant, then calls Better Auth to verify or reset. The most recent message invalidates earlier unused grants of that type. Verification expires after one hour, recovery after 30 minutes. An interrupted redemption may require requesting a fresh link.
 
-The identity email worker uses the same Resend provider as the enquiry outbox, with a separate scheduler route and job queue. It claims up to five jobs using leases and stable provider idempotency keys. Jobs can retry before expiry. Opening admin pages does not dispatch mail.
+The identity email worker uses the same Resend provider as the enquiry outbox, with a separate job queue and authenticated retry route. Next.js schedules one delivery attempt after the queue transaction commits and the account response is sent. GitHub Actions invokes the batch route for retry. It claims up to five jobs using leases and stable provider idempotency keys. Jobs can retry before expiry. Opening admin pages does not dispatch mail.
 
 ## Security review
 

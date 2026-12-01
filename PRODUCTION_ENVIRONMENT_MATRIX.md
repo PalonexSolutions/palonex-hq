@@ -13,7 +13,7 @@ Use Node.js 24 and the committed npm lockfile. The build needs no database conne
 | `PUBLIC_AUTH_SECRET` | Secret, runtime | Local-only | Preview-only | Production-only |
 | `BETTER_AUTH_SECRET` | Secret, runtime | Local staff only | Preview staff only | Separate production staff secret |
 | `ENQUIRY_SIGNING_SECRET` | Secret, runtime | Local-only | Preview-only | Independent production secret |
-| `CRON_SECRET` | Secret, runtime | Optional for mock testing | Preview-only for manually triggered test mail | Required for authenticated manual invocation |
+| `CRON_SECRET` | Secret, runtime | Optional for mock testing | Preview-only for manually triggered test mail | Required for authenticated worker invocation. Match the GitHub Actions repository secret for identity retries. |
 | `MAIL_WORKERS_ENABLED` | Nonsecret, runtime | Unset or `false` | `false` by default | `false` by default. Opt in only for an approved manual run |
 | `PREVIEW_MAIL_TO` | Private setting, runtime | Unset | Required to enable preview delivery. Use one controlled test mailbox | Unset |
 | `RESEND_API_KEY` | Secret, runtime | Omit when using mocks | Separate test key when enabling preview mail | Required when workers are enabled |

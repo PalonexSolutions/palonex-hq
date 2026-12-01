@@ -5,12 +5,16 @@ import { equalSecret } from "./enquiry-security.ts";
 import { HttpError } from "./http.ts";
 import { resendProvider, type MailProvider } from "./notifications.ts";
 
+export function mailWorkersEnabled(env: Environment = process.env) {
+  return env.MAIL_WORKERS_ENABLED === "true";
+}
+
 export function authorizeWorker(request: Request, env: Environment = process.env) {
   const secret = env.CRON_SECRET;
   if (!secret || secret.length < 32 || !equalSecret(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
     throw new HttpError(401, "Unauthorized.");
   }
-  return env.MAIL_WORKERS_ENABLED === "true";
+  return mailWorkersEnabled(env);
 }
 
 export function restrictPreviewMail(provider: MailProvider, env: Environment = process.env): MailProvider {

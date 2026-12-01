@@ -127,7 +127,7 @@ test("selected delivery only claims the specified eligible verification job", as
         if (attempts.length === 1) throw new Error("Synthetic provider failure");
       },
     };
-    const run = (verificationJobId: string) => deliverIdentityMail(provider, "sender@example.test", { verificationJobId });
+    const run = (verificationJobId: string) => deliverIdentityMail(provider, "sender@example.test", { jobId: verificationJobId, kind: "verify" });
     for (const id of [randomUUID(), reset.id, expired.id]) {
       assert.deepEqual(await run(id), { sent: 0, failed: 0 });
     }

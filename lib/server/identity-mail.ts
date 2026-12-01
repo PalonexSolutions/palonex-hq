@@ -1,11 +1,14 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
+import { after } from "next/server.js";
 import { getDatabase, transaction } from "./database.ts";
 import { identityConfig, identityKey } from "./identity-config.ts";
 import { HttpError } from "./http.ts";
 import type { MailProvider } from "./notifications.ts";
+import { mailWorkersEnabled, workerProvider } from "./worker.ts";
 
 type Kind = "verify" | "reset";
+type MailSelection = { jobId: string; kind: Kind };
 type Payload = { link: string; token: string };
 const digest = (link: string) => createHash("sha256").update(link).digest("base64url");
 
@@ -26,11 +29,11 @@ function decrypt(value: string, id: string): Payload {
 export async function enqueueIdentityEmail(kind: Kind, userId: string, token: string) {
   const id = randomUUID();
   const link = randomBytes(32).toString("base64url");
-  await transaction(async client => {
+  const queued = await transaction(async client => {
     const { rowCount } = await client.query(`
       SELECT id FROM palonex_private.identity_user
       WHERE id=$1 AND status='active' AND ($2 <> 'verify' OR NOT "emailVerified") FOR UPDATE`, [userId, kind]);
-    if (!rowCount) return;
+    if (!rowCount) return false;
     await client.query(`
       UPDATE palonex_private.identity_mail SET consumed_at=now(), payload=NULL
       WHERE user_id=$1 AND kind=$2 AND consumed_at IS NULL`, [userId, kind]);
@@ -38,7 +41,25 @@ export async function enqueueIdentityEmail(kind: Kind, userId: string, token: st
       INSERT INTO palonex_private.identity_mail (id,user_id,kind,digest,payload,expires_at)
       VALUES ($1,$2,$3,$4,$5,now() + make_interval(secs => $6))`,
     [id, userId, kind, digest(link), encrypt({ link, token }, id), kind === "verify" ? 3600 : 1800]);
+    return true;
   });
+  if (!queued || !mailWorkersEnabled()) return;
+
+  // Send only after COMMIT and keep provider timing out of the account response.
+  try {
+    after(async () => {
+      try {
+        const from = process.env.IDENTITY_EMAIL_FROM;
+        if (!from) throw new Error("Identity mail sender is missing.");
+        await deliverIdentityMail(workerProvider(), from, { jobId: id, kind });
+      } catch {
+        console.warn(JSON.stringify({ event: "identity.mail_immediate_failed", id }));
+      }
+    });
+  } catch {
+    // If the caller has no request lifecycle, the durable job remains available.
+    console.warn(JSON.stringify({ event: "identity.mail_immediate_not_scheduled", id }));
+  }
 }
 
 export async function consumeIdentityLink(kind: Kind, link: string) {
@@ -63,7 +84,7 @@ export function identityMailLink(kind: Kind, ciphertext: string, id: string) {
   return `${identityConfig().origin}/${kind === "verify" ? "verify-email" : "reset-password"}#${link}`;
 }
 
-export async function deliverIdentityMail(provider: MailProvider, from: string, selection?: { verificationJobId: string }) {
+export async function deliverIdentityMail(provider: MailProvider, from: string, selection?: MailSelection) {
   const db = getDatabase();
   const lease = randomUUID();
   const { rows } = await db.query<{ id: string; kind: Kind; payload: string; email: string }>(`
@@ -71,13 +92,13 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
       SELECT m.id FROM palonex_private.identity_mail m JOIN palonex_private.identity_user u ON u.id=m.user_id
       WHERE m.expires_at>now() AND m.consumed_at IS NULL AND m.payload IS NOT NULL
         AND m.sent_at IS NULL AND m.attempts<5 AND m.available_at<=now() AND u.status='active'
-        AND ($3::boolean OR (m.id=$2::uuid AND m.kind='verify' AND NOT u."emailVerified"))
+        AND ($3::boolean OR (m.id=$2::uuid AND m.kind=$4 AND (m.kind <> 'verify' OR NOT u."emailVerified")))
       ORDER BY m.available_at, m.id LIMIT (CASE WHEN $3 THEN 5 ELSE 1 END) FOR UPDATE OF m SKIP LOCKED
     ), claimed AS (
       UPDATE palonex_private.identity_mail m SET lease=$1,attempts=attempts+1,available_at=now()+interval '2 minutes'
       FROM jobs WHERE m.id=jobs.id RETURNING m.id,m.kind,m.payload,m.user_id
     )
-    SELECT claimed.id, claimed.kind, claimed.payload,u.email FROM claimed JOIN palonex_private.identity_user u ON u.id=claimed.user_id`, [lease, selection?.verificationJobId ?? null, selection === undefined]);
+    SELECT claimed.id, claimed.kind, claimed.payload,u.email FROM claimed JOIN palonex_private.identity_user u ON u.id=claimed.user_id`, [lease, selection?.jobId ?? null, selection === undefined, selection?.kind ?? null]);
   const results = await Promise.all(rows.map(async row => {
     try {
       const verify = row.kind === "verify";

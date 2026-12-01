@@ -3,7 +3,7 @@
 ## Production release and verification
 
 1. Validate the exact release commit locally. Run lint, typecheck, unit and PostgreSQL integration tests, the production build, the built-endpoint registration regressions, and the desktop and mobile browser suite. Use disposable local PostgreSQL, synthetic accounts, and paused mail workers. [Testing guide](TESTING_GUIDE.md)
-2. Before authorizing a release, confirm the intended commit on `main`, the Vercel Production target, the canonical `APP_ORIGIN`, and the Production Neon branch pin and restricted runtime role. Confirm `MAIL_WORKERS_ENABLED=false` and that no scheduled or external trigger invokes the workers. Record the recovery timestamp, rollback deployment, owner on duty, and sign-off without copying credentials. [Security checklist](PRODUCTION_SECURITY_CHECKLIST.md)
+2. Before authorizing a release, confirm the intended commit on `main`, the Vercel Production target, the canonical `APP_ORIGIN`, and the Production Neon branch pin and restricted runtime role. Confirm that the mail gate and scheduled retry workflow match the approved release state. Record the recovery timestamp, rollback deployment, owner on duty, and sign-off without copying credentials. [Security checklist](PRODUCTION_SECURITY_CHECKLIST.md)
 3. When authorized, release the validated `main` commit through Vercel's Production deployment workflow. In Vercel, confirm the deployed commit, Production target, and Ready status before marking the release verified.
 4. Verify the HTTPS registration page on the canonical apex, the `www` redirect, and a 200 with `{"status":"ok"}` from `GET /api/health/database`. Check the deployed commit's runtime logs for new health or registration errors. Keep the Production release smoke checks read-only. Use the local regression suite for registration writes, queue recovery, and verification. The Production health probe checks connectivity and read access only.
 
@@ -26,11 +26,19 @@ SELECT
 FROM palonex_private.identity_mail;
 ```
 
-During approved processing, watch for repeated health failures, terminal identity failures and pending identity mail nearing ten minutes. Each worker claims up to five jobs per invocation, with a two-minute lease and stable provider idempotency key. Provider requests have an eight-second timeout and route execution is capped at 30 seconds. Review queue age during bursts. Steady processing cadence is deferred until a suitable no-cost scheduler is available and approved. Avoid blind replays after provider idempotency expires or after restoring a backup.
+During approved processing, watch for repeated health failures, terminal identity failures and pending identity mail nearing ten minutes. Each worker claims up to five jobs per invocation, with a two-minute lease and stable provider idempotency key. Provider requests have an eight-second timeout and route execution is capped at 30 seconds. Review queue age during bursts. GitHub Actions provides a five-minute retry schedule after the workflow and repository secret are enabled. Avoid blind replays after provider idempotency expires or after restoring a backup.
+
+## Automatic identity mail
+
+- Registration, verification resend and password-reset requests commit encrypted jobs before scheduling an awaited single-job delivery through Next.js `after()`. The response does not wait for Resend. The job remains queued if the immediate attempt cannot run or fails. The same lease and idempotency key protect both delivery paths.
+- `MAIL_WORKERS_ENABLED=true` enables actual delivery and retains the existing shared gate for both mail endpoints. Production identity delivery also requires `IDENTITY_EMAIL_FROM` and `RESEND_API_KEY`. Setting the flag to `false` pauses immediate and worker delivery.
+- For retries, open GitHub **Settings → Secrets and variables → Actions → New repository secret** and create `CRON_SECRET` with the same value as the Production worker secret. Store it as a secret only. The workflow sends it as a bearer header and prints only the outcome.
+- Once the workflow is on the default branch, GitHub Actions requests the canonical Production identity GET endpoint every five minutes. Scheduled runs can be delayed by GitHub. In **Actions → Production identity mail retry**, choose **Run workflow** on `main` to run manually, and use the same page to inspect run results. The route processes up to five eligible jobs with its existing lease, expiry and retry policy. No Vercel Cron is needed.
+- To stop scheduled runs, use the workflow menu in GitHub Actions and choose **Disable workflow**. This leaves immediate delivery active while the mail gate is enabled. To pause all delivery, set the Production mail gate to `false` through the approved release process.
 
 ## Manual worker procedure
 
-1. Keep `MAIL_WORKERS_ENABLED=false` in Production by default and throughout release verification. Before a separately approved manual Production run, confirm the canonical host, inspect both queues and approve the intended recipients. Skip real delivery when no approved free provider configuration is available.
+1. Keep `MAIL_WORKERS_ENABLED=false` during local and paused release verification. Before a separately approved manual Production run, confirm the canonical host, inspect both queues and approve the intended recipients. Skip real delivery when no approved free provider configuration is available.
 2. For an approved run, set `MAIL_WORKERS_ENABLED=true` in Production and redeploy its configuration. Load the matching `CRON_SECRET` from secure local tooling. Invoke only the intended endpoint on the exact approved host. For example, with the approved origin in `PALONEX_WORKER_ORIGIN`:
 
    ```sh
@@ -93,7 +101,7 @@ Filter Vercel Runtime Logs for `identity.registration_failed` on the affected de
 | `duplicate_check` | Check runtime ability to read the identity user table. |
 | `verification_queue` | Check the user lookup and verification queue transaction. A failed queue can leave an unverified account because signup and queueing use separate transactions. |
 
-SQLSTATE `42501` identifies an insufficient privilege. Inspect the exact targeted branch and runtime role before changing grants. Reproduce registration failures against the built app and disposable local PostgreSQL. In Production, use the read-only health check and inspect existing runtime logs with mail paused. Once the queue issue is resolved, an affected user can request a new link from the sign-in page. Delivery still requires an approved manual worker run within the link lifetime.
+SQLSTATE `42501` identifies an insufficient privilege. Inspect the exact targeted branch and runtime role before changing grants. Reproduce registration failures against the built app and disposable local PostgreSQL. In Production, use the read-only health check and inspect existing runtime logs with mail paused. Once the queue issue is resolved, an affected user can request a new link from the sign-in page. With delivery enabled, the replacement job receives an immediate attempt and can be retried by the scheduled worker within the link lifetime.
 
 ## Incident checklist
 
