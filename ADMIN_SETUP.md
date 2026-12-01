@@ -141,3 +141,47 @@ Converted, Closed, Spam, legacy Resolved and Archived. Follow-up completion uses
 follow-up creation date and its current completion state. CSV exports contain only
 aggregate counts and labels, with no contact records or internal notes. Run the existing
 local test commands against a disposable database migrated through 005.
+
+## Product portfolio
+
+On the direct operator connection, run migrations through `006_products.sql` before
+deploying the catalog. Pending releases include Insights (004), Operations (005), and
+Products (006). Migration 006 seeds the existing seven concept pages and records their
+existing artwork variants, portfolio order, and featured placement. It seeds zero
+application destinations and grants no staff publishing access.
+
+```sh
+npm run db:migrate
+psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f db/ops/grants.sql
+npm run admin:staff -- product-role staff@example.test editor
+npm run admin:staff -- product-role publisher@example.test publisher
+# Revoke access using: product-role <staff-email> none
+```
+
+Editors create private concepts and edit private product copy. Publishers manage all
+entries, categories, featured placement, public visibility, lifecycle transitions, and
+selections from approved destinations. Preview displays the last saved page under the
+protected admin route. Public slugs are immutable after creation. To remove a page
+from public browsing, unpublish it. Keep public discontinued pages when retaining
+context and inbound links is useful.
+
+Product roles are independent of Operations and Insights. Audit records identify the
+staff actor for content and category changes, and identify the database operator
+channel for destination approval and revocation. The runtime can read approved
+destinations and append audit records. Only the operator can change approvals.
+
+Review ownership, authorization, the final redirect destination, and the live service
+before approving any URL. Use exact canonical HTTPS URLs on public hostnames and
+omit user information, credentials, ports, queries, and fragments. On the direct
+operator connection, use the existing staff CLI subcommands below with the verified URL.
+
+```text
+npm run admin:staff -- product-approve-url <product-slug> <verified-canonical-https-url>
+npm run admin:staff -- product-revoke-url <product-slug> <previously-approved-https-url>
+```
+
+Approval does not publish a product. A publisher still has to choose the destination
+and save the product. Revocation removes the link from public pages immediately on a
+fresh request. Revoking a live beta or available product's application URL moves it
+to Maintenance atomically. A publisher must select an approved destination before
+returning it to Beta or Available.

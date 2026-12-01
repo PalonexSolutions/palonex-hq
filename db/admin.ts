@@ -1,17 +1,26 @@
 import { operationsRoles } from "../features/admin/schema.ts";
 import { disableAdmin, provisionAdmin } from "../lib/server/admin-auth.ts";
 import { publishingRoles } from "../features/insights/schema.ts";
+import { destinationURL, productRoles, productSlug } from "../features/products/schema.ts";
+import { updateDestination } from "../lib/server/products.ts";
 import { operatorDatabase } from "../lib/server/database.ts";
 
 const [command, email, name] = process.argv.slice(2);
 const pool = operatorDatabase();
 try {
-  if (!email || (command !== "create" && command !== "disable" && command !== "publishing-role" && command !== "operations-role")) {
-    throw new Error("Use create <staff-email> <display-name>, disable <staff-email>, publishing-role <staff-email> <writer|editor|administrator|none>, or operations-role <staff-email> <agent|manager|none>.");
+  if (!email || (command !== "create" && command !== "disable" && command !== "publishing-role" && command !== "operations-role" && command !== "product-role" && command !== "product-approve-url" && command !== "product-revoke-url")) {
+    throw new Error("Use a documented staff or product destination command.");
   }
-  if (command === "publishing-role" || command === "operations-role") {
-    const roles = command === "publishing-role" ? publishingRoles : operationsRoles;
-    const column = command === "publishing-role" ? "publishing_role" : "operations_role";
+  if (command === "product-approve-url" || command === "product-revoke-url") {
+    await updateDestination(pool, "database-operator", productSlug.parse(email), destinationURL.parse(name), command === "product-approve-url");
+    console.log("Product destination approval updated.");
+  } else if (command === "publishing-role" || command === "operations-role" || command === "product-role") {
+    const roleOptions = {
+      "publishing-role": { roles: publishingRoles, column: "publishing_role" },
+      "operations-role": { roles: operationsRoles, column: "operations_role" },
+      "product-role": { roles: productRoles, column: "product_role" },
+    };
+    const { roles, column } = roleOptions[command];
     if (name !== "none" && !roles.some(role => role === name)) throw new Error("Invalid staff role.");
     const result = await pool.query(`
       UPDATE palonex_private.admin_staff s SET ${column}=$2

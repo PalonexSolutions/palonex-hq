@@ -5,19 +5,22 @@ import { ArrowDown, ArrowRight, Blocks, BrainCircuit, Braces, FlaskConical, Grad
 import { EnquiryForm } from "@/features/enquiries/form";
 import { BrandWordmark } from "@/components/site";
 import { ProductCard } from "@/components/products";
-import { products } from "@/features/ecosystem";
+import { featuredProducts } from "@/lib/server/products";
+
+export const dynamic = "force-dynamic";
 import "./home.css";
 
 export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: { url: "/" } };
 
 const pillars = [
   { name: "PaLoNex HQ", description: "Our company platform for products, research and engineering tools.", icon: Blocks, href: "/about" },
-  { name: "AI SuperApp", description: "Seven AI product concepts for everyday needs.", icon: BrainCircuit, href: "/products" },
+  { name: "AI SuperApp", description: "Explore AI product ideas and their current availability.", icon: BrainCircuit, href: "/products" },
   { name: "InternHub", description: "A planned platform for project-based learning and internships.", icon: GraduationCap, href: "/internhub" },
   { name: "Connect", description: "A planned community for developers to share projects and collaborate.", icon: Network, href: "/connect" },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const products = await featuredProducts();
   return (
     <>
       <section className="home-hero">
@@ -58,10 +61,10 @@ export default function Home() {
       <section className="section shell">
         <div className="section-heading">
           <div><p className="eyebrow">AI products</p><h2>AI for everyday needs</h2></div>
-          <Link href="/products" className="text-link">See all seven concepts <ArrowRight size={17} aria-hidden /></Link>
+          <Link href="/products" className="text-link">Explore all products <ArrowRight size={17} aria-hidden /></Link>
         </div>
         <div className="card-grid three">
-          {products.filter(({ featured }) => featured).map((product) => (
+          {products.map((product) => (
             <ProductCard key={product.slug} product={product} compact />
           ))}
         </div>

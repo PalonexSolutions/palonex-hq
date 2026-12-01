@@ -60,3 +60,41 @@ One public identity directory issues stable UUIDs for future application records
 ## Hosted deployment
 
 Vercel uses the native Next.js configuration and a pinned, TLS-verified Neon pooled endpoint. Operator commands use separate direct credentials, and migrations never run during builds. Production is the sole hosted release target. Develop and test locally against disposable data. Both mail worker routes are authenticated and opt-in. GitHub Actions retries identity mail through the authenticated batch route. The Hobby deployment registers no Vercel Cron jobs, and retention requires a direct operator command. See the [deployment guide](PRODUCTION_DEPLOYMENT_GUIDE.md) and [operations runbook](PRODUCTION_OPERATIONS_RUNBOOK.md).
+
+## Product ecosystem
+
+PostgreSQL is the catalog source. The homepage's featured products, directory,
+detail pages, and sitemap read the same published-products view. Product categories
+and long-form fields are editable, and rich sections are structured text rendered
+through React. Artwork uses the existing PaLoNex motif variants. Each product keeps
+a durable catalog slug. Request-time reads make approved publication changes and
+revocation visible on a fresh request without a revalidation job.
+
+The catalog distinguishes Concept (proposed), Research (exploration), In development
+(building), Beta (limited access), Available (released), Maintenance (temporarily
+without application access), and Discontinued (retired). Publication is separate from
+lifecycle, so a concept can have a public informational page. Only public Beta and
+Available entries can offer an application launch, and only through an active approval.
+A product website, when approved and relevant, is informational. All seven seed entries
+have Concept status because the repository contains concept pages and no deployed
+apps, product APIs, or verified product URLs.
+
+Independent future applications can own their routes, data stores, security controls,
+release processes, and service accounts. PaLoNex HQ supplies a stable product slug for
+discovery and verified cross-product navigation. Adopt versioned, validated contracts
+such as `/api/v1/…` only when an integration has a consumer. Use scoped service
+credentials and signed, idempotent delivery when crossing application boundaries.
+Reuse safe error shapes and correlation identifiers, and keep secrets and personal data
+out of diagnostic events.
+
+If a product needs shared sign-in, evaluate a standards-based identity provider and
+link a stable issuer/subject pair to an opaque account reference. Keep staff sessions
+and account privileges outside the exchange. Product teams can opt in after defining
+token audiences, consent, account linking, revocation, and ownership. Maintain local
+product databases and avoid cross-product session cookies or direct database sharing.
+Notification integration should similarly use a scoped contract and idempotency per
+product and event. The existing mail queues and account flows remain unchanged.
+
+Discovery analytics are deferred. The catalog adds no browser tracking, event
+collection, or analytics provider. Evaluate consent, retention, purpose and coarse
+aggregates before adding discovery events.

@@ -1,55 +1,40 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProductCallToAction, ProductFeatureSection, ProductHero, ProductNavigation } from "@/components/products";
-import { productPath, products } from "@/features/ecosystem";
+import { cache } from "react";
+import { productPath } from "@/features/ecosystem";
+import { ProductDetail } from "@/features/products/detail";
+import { productSlug, productStatusLabels } from "@/features/products/schema";
+import { publicProduct, publicProducts } from "@/lib/server/products";
 
-type Props = { params: Promise<{ slug: string }> };
+export const dynamic = "force-dynamic";
 
-async function getProduct(params: Props["params"]) {
-  const { slug } = await params;
-  const product = products.find((entry) => entry.slug === slug);
+const getProduct = cache(async (slug: string) => {
+  const product = productSlug.safeParse(slug).success ? await publicProduct(slug) : undefined;
   if (!product) notFound();
   return product;
+});
+
+export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
+  const product = await getProduct((await params).slug);
+  const title = product.seo_title ?? `${product.name} ${product.status === "concept" ? "AI concept" : productStatusLabels[product.status]}`;
+  const description = product.seo_description ?? product.description;
+  const url = productPath(product.slug);
+  return { title, description, alternates: { canonical: url },
+    openGraph: { title, description, url, type: "website", siteName: "PaLoNex" } };
 }
 
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return products.map(({ slug }) => ({ slug }));
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { name, description, slug } = await getProduct(params);
-  const title = `${name} AI concept`;
-  const url = productPath(slug);
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", siteName: "PaLoNex" },
-  };
-}
-
-export default async function ProductDetail({ params }: Props) {
-  const product = await getProduct(params);
-  const capabilities = { title: "Proposed capabilities", items: product.capabilities };
-  const useCases = { title: "Example use cases", items: product.useCases };
-  const sections = product.useCasesFirst ? [useCases, capabilities] : [capabilities, useCases];
-
-  return (
-    <div className="shell content-page product-detail">
-      <ProductHero product={product} />
-      <div className="product-story">
-        <section><h2>The problem</h2><p>{product.problem}</p></section>
-        <section><h2>The proposed solution</h2><p>{product.solution}</p></section>
-        <section><h2>Who it’s for</h2><p>{product.audience}</p></section>
-      </div>
-      {sections.map((section) => <ProductFeatureSection key={section.title} {...section} />)}
-      <section className="product-direction card">
-        <div><h2>Future development</h2><p>{product.direction}</p></div>
-        <ProductCallToAction />
-      </section>
-      <ProductNavigation product={product} />
-    </div>
-  );
+export default async function ProductPage({ params }: PageProps<"/products/[slug]">) {
+  const product = await getProduct((await params).slug);
+  const products = await publicProducts();
+  const next = products.length > 1 ? products[(products.findIndex(item => item.slug === product.slug) + 1) % products.length] : undefined;
+  const markup = JSON.stringify({
+    "@context": "https://schema.org", "@type": "WebPage",
+    name: product.name, description: product.description,
+    url: `https://palonexsolutions.in${productPath(product.slug)}`,
+    about: { "@type": "Thing", name: product.name },
+  }).replace(/</g, "\\u003c");
+  return <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: markup }} />
+    <ProductDetail product={product} next={next} />
+  </>;
 }

@@ -12,12 +12,15 @@ test("homepage introduces the company and links to the ecosystem", async ({ page
   );
 });
 
-test("navigation opens the product catalog and each product is a concept", async ({ page }) => {
+test("navigation opens the catalog and each original product is labeled a concept", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Products" }).click();
   await expect(page).toHaveURL(/\/products$/);
   await expect(page.getByRole("heading", { name: "AI product concepts" })).toBeVisible();
-  await expect(page.getByText("Concept", { exact: true })).toHaveCount(7);
+  for (const [name] of productPages) {
+    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await expect(card.getByText("Concept", { exact: true })).toBeVisible();
+  }
   await page.getByRole("link", { name: "Get in touch" }).click();
   await expect(page).toHaveURL("/contact");
   await expect(page.getByRole("heading", { name: "Business enquiries" })).toBeVisible();
@@ -53,9 +56,17 @@ for (const [index, [name, slug]] of productPages.entries()) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       await page.evaluate(() => innerWidth),
     );
-    const [nextName, nextSlug] = productPages[(index + 1) % productPages.length];
-    await page.getByRole("link", { name: `Next concept: ${nextName}` }).click();
-    await expect(page).toHaveURL(`/products/${nextSlug}`);
+    const next = page.getByRole("navigation", { name: "Explore more products" }).getByRole("link", { name: /^Next (concept|product): / });
+    const nextPath = await next.getAttribute("href");
+    expect(nextPath).toMatch(/^\/products\/[a-z0-9-]+$/);
+    expect(nextPath).not.toBe(`/products/${slug}`);
+    if (index + 1 < productPages.length) {
+      const [nextName, nextSlug] = productPages[index + 1];
+      await expect(next).toHaveText(`Next concept: ${nextName}`);
+      expect(nextPath).toBe(`/products/${nextSlug}`);
+    }
+    await next.click();
+    await expect(page).toHaveURL(nextPath!);
     await page.getByRole("link", { name: "Explore the portfolio" }).click();
     await expect(page).toHaveURL("/products");
   });
