@@ -185,3 +185,62 @@ and save the product. Revocation removes the link from public pages immediately 
 fresh request. Revoking a live beta or available product's application URL moves it
 to Maintenance atomically. A publisher must select an approved destination before
 returning it to Beta or Available.
+
+## InternHub recruitment
+
+Apply pending HQ migrations in order through `007_internhub.sql` using a direct
+operator connection. Releases based on the current live branch also need 004
+(Insights), 005 (Operations), and 006 (Products) if those migrations are pending.
+
+```sh
+npm run db:migrate
+psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f db/ops/grants.sql
+npm run admin:staff -- recruitment-role interviewer@example.test reviewer
+npm run admin:staff -- recruitment-role recruiter@example.test manager
+npm run admin:staff -- recruitment-role interviewer@example.test none
+```
+
+Migration 007 seeds zero opportunities, applications, and recruitment grants.
+Reviewers can read applications, add private notes, and move applications through
+review and shortlisting. Managers also manage listings, assignments, interviews,
+selection, rejection, and reports. The scope is organization-wide within each
+recruitment role. Reviewer assignment records responsibility and does not narrow
+or extend permission. Recruitment privileges require an enabled staff account and
+are independent of the public account, publishing, product, and operations roles.
+
+Candidates use verified, active public accounts. The candidate application stores a
+snapshot of the shared profile, name, verified email, and optional statement. Edits
+to the profile apply only to future applications. An opportunity can be public only
+within its published UTC window. Managers can end recruitment without changing
+previously received applications. A candidate may withdraw an in-flight application.
+A rejected or withdrawn record stays in history and permits a fresh submission if
+the opportunity is still open. Selection is terminal and continues to block duplicates.
+
+Enter interview times in UTC and choose the candidate's intended display time zone
+such as `Asia/Kolkata`. A draft is private, and an invitation appears in the candidate
+portal when staff enable it. Rescheduling cancels the previous record and keeps it
+in staff history. A completed interview retains its private evaluation. Candidate
+updates come from the committed, candidate-visible audit events. Identity verification
+and recovery continue using the existing encrypted queue. Recruitment sends no email.
+Any future delivery should reference committed audit event IDs with stable idempotency
+keys and reuse a reviewed encrypted outbox contract.
+
+The document table models opaque, candidate-owned references and leaves the runtime
+role without access. No upload or download endpoint is available. Before enabling
+resumes, configure approved private storage, file validation and scanning, short-lived
+authorization on downloads, and a coordinated retention and deletion process.
+
+Withdrawals preserve recruitment history. Authorized operators handle verified
+correction and deletion requests under the applicable retention and legal-hold
+policy. Review candidate profiles and submission snapshots, interviews, and notes
+when fulfilling a request. Removing a candidate's public identity cascades to their
+recruitment data as well as their other public-account data. Use that scope only for
+approved account removal. A recruitment-only deletion can remove the candidate
+applications and profile under the operator role while preserving the account.
+No automatic recruitment purge or retention period is configured. Set the retention
+policy and request-handling process before publishing real opportunities.
+
+Reports are manager-only. They group retained applications by their submission date
+over an inclusive UTC period, with current application statuses and interview
+records. Catalog statuses are current and independent of the period. Reports do
+not export candidate information.

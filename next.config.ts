@@ -22,6 +22,8 @@ export default {
       { source: "/api/admin/:path*", headers: privateHeaders },
       { source: "/api/identity/:path*", headers: privateHeaders },
       { source: "/api/internal/:path*", headers: privateHeaders },
+      { source: "/api/internhub/:path*", headers: privateHeaders },
+      { source: "/internhub/:candidate(profile|dashboard|applications|settings|login|register)/:path*", headers: privateHeaders },
       { source: "/api/enquiries", headers: privateHeaders },
       { source: "/api/health/database", headers: privateHeaders },
       { source: "/:identityPage(account|login|register|forgot-password|reset-password|verify-email)", headers: privateHeaders },

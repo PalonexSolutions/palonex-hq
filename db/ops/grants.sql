@@ -24,6 +24,15 @@ GRANT SELECT ON palonex_private.identity_role TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.identity_rate, palonex_private.identity_mail TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.identity_audit TO palonex_runtime;
 GRANT USAGE ON SEQUENCE palonex_private.identity_audit_id_seq TO palonex_runtime;
+GRANT SELECT ON palonex_private.intern_open_opportunity TO palonex_runtime;
+GRANT SELECT, INSERT, UPDATE ON palonex_private.intern_profile, palonex_private.intern_opportunity TO palonex_runtime;
+GRANT SELECT ON palonex_private.intern_application TO palonex_runtime;
+GRANT INSERT (candidate_id, opportunity, profile_snapshot, statement) ON palonex_private.intern_application TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.intern_interview, palonex_private.intern_audit TO palonex_runtime;
+GRANT UPDATE (status, reviewer_id, updated_at) ON palonex_private.intern_application TO palonex_runtime;
+GRANT UPDATE (scheduled_at, time_zone, kind, details, interviewer_id, state, evaluation) ON palonex_private.intern_interview TO palonex_runtime;
+GRANT USAGE ON SEQUENCE palonex_private.intern_audit_id_seq TO palonex_runtime;
+
 GRANT SELECT ON palonex_private.product_public, palonex_private.product_destination TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.product, palonex_private.product_category TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.product_audit TO palonex_runtime;

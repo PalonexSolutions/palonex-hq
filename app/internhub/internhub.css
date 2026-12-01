@@ -1,0 +1,18 @@
+.internhub-workspace { padding-top: 1.5rem; overflow-wrap: anywhere; }
+.internhub-workspace h1 { font-size: clamp(2rem,5vw,3.8rem); }
+.internhub-workspace h2 { font-size: clamp(1.2rem,3vw,1.7rem); }
+.internhub-workspace .admin-form { display: grid; gap: .85rem; margin-block: 1rem; max-width: 46rem; }
+.internhub-workspace fieldset { min-width: 0; }
+.internhub-workspace label { display: grid; gap: .35rem; }
+.internhub-workspace :is(input,select,textarea) { background: var(--background); color: var(--text); padding: .6rem; border: 1px solid var(--border); border-radius: var(--radius-control); width: 100%; min-width: 0; }
+.internhub-workspace .internhub-check { display: flex; align-items: start; gap: .6rem; }
+.internhub-workspace .internhub-check input { width: 1.15rem; min-height: 1.15rem; accent-color: var(--accent); }
+.internhub-workspace .admin-actions { display: flex; gap: .75rem 1.1rem; flex-wrap: wrap; align-items: center; margin-block: .85rem; }
+.internhub-workspace nav a { text-decoration: underline; text-underline-offset: .2em; }
+.internhub-workspace .admin-section { margin-block: 1rem; }
+.internhub-workspace .admin-rows { margin-block: .9rem; }
+.internhub-workspace .admin-rows li { padding-block: .75rem; border-top: 1px solid var(--border); }
+.internhub-workspace .admin-form .button { justify-self: start; }
+.internhub-steps { list-style: decimal; padding-inline-start: 1.25rem; margin-block: 1rem; }
+.internhub-steps li + li { margin-top: .55rem; }
+.internhub-text { white-space: pre-wrap; max-width: 70ch; }

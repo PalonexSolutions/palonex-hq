@@ -1,26 +1,29 @@
 import type { Metadata } from "next";
-import { PlatformIntro } from "@/components/platform-intro";
+import Link from "next/link";
+import { PageIntro } from "@/components/site";
 
 export const metadata: Metadata = {
-  title: "InternHub",
-  description: "Explore PaLoNex’s plans for practical technology learning and internships.",
-  alternates: { canonical: "/internhub" },
+  title:"InternHub",description:"Discover PaLoNex internship opportunities and manage your applications.",
+  alternates:{canonical:"/internhub"},
 };
-
-const topics = [
-  { title: "Learning paths", description: "Possible starting points include software development, data literacy and responsible use of AI tools." },
-  { title: "Practical projects", description: "Possible projects include building a small web tool, exploring a public dataset or documenting and testing a prototype." },
-  { title: "Feedback and reflection", description: "The learning approach would give participants room to explain decisions, learn from feedback and improve their work." },
-];
-
 export default function InternHub() {
-  return <PlatformIntro
-    name="PaLoNex InternHub"
-    description="A planned internship and learning platform for students and early-career technologists."
-    purpose="InternHub would connect learning with hands-on work inside the PaLoNex ecosystem. The aim is to give learners a practical problem to work through, from defining a task to testing and explaining the result."
-    topics={topics}
-    interest="Tell us what you’d like to learn or build. There are no open applications through this page."
-    enquiryHref="/contact?category=careers"
-    enquiryLabel="Contact us about InternHub"
-  />;
+  return <div className="shell content-page internhub-workspace">
+    <PageIntro label="PaLoNex recruitment" title="PaLoNex InternHub">
+      Find open internships, describe what you’ve learned and built, and track your applications in one place.
+    </PageIntro>
+    <div className="admin-actions">
+      <Link className="button primary" href="/internhub/opportunities">Browse opportunities</Link>
+      <Link className="button" href="/internhub/dashboard">Candidate dashboard</Link>
+      <Link className="text-link" href="/register">Create a PaLoNex account</Link>
+    </div>
+    <section className="section">
+      <h2>How to apply</h2>
+      <ol className="internhub-steps">
+        <li>Check the role, eligibility requirements and application deadline.</li>
+        <li>Verify your PaLoNex account and complete your candidate profile.</li>
+        <li>Submit an application and check your dashboard for updates or interview invitations.</li>
+      </ol>
+      <Link className="text-link" href="/contact?category=careers">Contact us about InternHub</Link>
+    </section>
+  </div>;
 }

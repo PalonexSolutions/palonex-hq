@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountLogout, IdentityForm } from "@/features/identity/forms";
 import { privatePageMetadata, publicAccount } from "@/features/identity/page";
@@ -22,7 +23,7 @@ export default async function Account() {
         <IdentityForm mode="password" />
         <div className="identity-links"><AccountLogout /></div>
       </section>
-      <section className="card"><h2>Product memberships</h2><p>No product memberships yet. Your PaLoNex identity is ready for future products as they open.</p></section>
+      <section className="card"><h2>Product memberships</h2><p>No product memberships yet. Use your verified account to apply for open internships.</p><Link className="text-link" href="/internhub/dashboard">Open InternHub</Link></section>
     </div>
   </div>;
 }

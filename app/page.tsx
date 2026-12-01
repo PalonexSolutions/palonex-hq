@@ -15,7 +15,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: {
 const pillars = [
   { name: "PaLoNex HQ", description: "Our company platform for products, research and engineering tools.", icon: Blocks, href: "/about" },
   { name: "AI SuperApp", description: "Explore AI product ideas and their current availability.", icon: BrainCircuit, href: "/products" },
-  { name: "InternHub", description: "A planned platform for project-based learning and internships.", icon: GraduationCap, href: "/internhub" },
+  { name: "InternHub", description: "Browse open internships and manage your applications.", icon: GraduationCap, href: "/internhub" },
   { name: "Connect", description: "A planned community for developers to share projects and collaborate.", icon: Network, href: "/connect" },
 ];
 
@@ -88,7 +88,7 @@ export default async function Home() {
             </article>
             <article className="home-work-row">
               <GraduationCap size={23} aria-hidden />
-              <div><h3>Learning and opportunity</h3><p>See how we’re planning practical projects, internships and a community for developers.</p>
+              <div><h3>Learning and opportunity</h3><p>Explore internship opportunities and plans for a developer community.</p>
                 <Link className="text-link" href="/opportunities">Explore opportunities <ArrowRight size={16} aria-hidden /></Link>
               </div>
             </article>

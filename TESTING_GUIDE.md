@@ -59,3 +59,9 @@ The public product catalog and its browser coverage require a disposable Postgre
 fixture migrated through 006. That migration supplies the seven real concept records.
 Product-management tests use additional private synthetic records and clean them up.
 Use the backend test configuration for the complete browser suite.
+
+InternHub requires a disposable PostgreSQL fixture migrated through 007. Browser
+tests create synthetic candidate and staff accounts and a temporary opportunity.
+Use the backend environment with separate public and staff auth secrets and keep
+mail workers disabled. The registration endpoint regression suite continues to
+exercise delivery against mocked Resend on a separate local fixture.

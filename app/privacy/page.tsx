@@ -21,6 +21,10 @@ export default function PrivacyPage() {
       <p className="lede">We use your name, email, consent and security records to operate and protect your account. Our email provider receives the data needed to deliver verification and recovery messages. Authorized staff may review account status and record administrative changes. Contact us to request correction or deletion of account data.</p>
     </section>
     <section className="section">
+      <h2>InternHub recruitment</h2>
+      <p className="lede">We use your candidate profile, verified account name and email, application statement and interview records to administer recruitment. An application retains the profile information shared at submission. Authorized recruitment staff can review that information and record private evaluations. Use your candidate dashboard to review updates and contact us about access, correction or deletion requests. Avoid sharing government identifiers, financial details or other information unrelated to the opportunity.</p>
+    </section>
+    <section className="section">
       <h2>Retention and requests</h2>
       <p className="lede">Our standard retention period for enquiries is 365 days, subject to operational or legal needs. To ask about your data, submit a business enquiry with your reference number if you have one.</p>
     </section>
