@@ -8,6 +8,7 @@ const privateHeaders = [
 
 export default {
   poweredByHeader: false,
+  outputFileTracingIncludes: { "/api/admin/insights{,/**}": ["./public/insights/media/**/*"] },
   async headers() {
     return [
       { source: "/:path*", headers: [

@@ -6,7 +6,7 @@ import { AccountNavigation } from "@/features/identity/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const navigation = [
-  ["About", "/about"], ["Products", "/products"], ["PaLoLabs", "/labs"],
+  ["About", "/about"], ["Products", "/products"], ["PaLoLabs", "/labs"], ["Insights", "/insights"],
   ["Opportunities", "/opportunities"], ["Tools", "/tools"],
 ] as const;
 
@@ -60,6 +60,7 @@ export function SiteFooter() {
             <strong>Company</strong>
             <Link href="/about">About PaLoNex</Link>
             <Link href="/labs">PaLoLabs</Link>
+            <Link href="/insights">Insights</Link>
             <Link href="/contact">Business enquiries</Link>
           </div>
           <div>

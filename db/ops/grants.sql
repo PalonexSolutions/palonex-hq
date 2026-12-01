@@ -21,6 +21,9 @@ GRANT SELECT ON palonex_private.identity_role TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.identity_rate, palonex_private.identity_mail TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.identity_audit TO palonex_runtime;
 GRANT USAGE ON SEQUENCE palonex_private.identity_audit_id_seq TO palonex_runtime;
+GRANT SELECT ON palonex_private.insight_public TO palonex_runtime;
+GRANT SELECT, INSERT, UPDATE ON palonex_private.insight_article, palonex_private.insight_category TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.insight_audit TO palonex_runtime;
 
 GRANT DELETE ON palonex_private.enquiries, palonex_private.enquiry_rate_limits, palonex_private.admin_login_limits,
   palonex_private.admin_session, palonex_private.identity_rate, palonex_private.identity_session,
