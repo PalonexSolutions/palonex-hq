@@ -26,7 +26,7 @@
 .admin-bars meter { width: 100%; accent-color: var(--accent); }
 .admin-form { display: grid; gap: 12px; margin-top: 16px; }
 .admin-form .button { justify-self: start; }
-.admin-filters { grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(8rem, 1fr)) auto; align-items: end; }
+.admin-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: end; }
 .admin-form label, .admin-filters label { display: grid; gap: 5px; font-weight: 650; font-size: .9rem; }
 .admin-page :is(input, select, textarea) { min-width: 0; width: 100%; min-height: 46px; padding: 8px 10px; border: 1px solid var(--accent-border); border-radius: 8px; background: var(--background); color: var(--text); }
 .admin-page :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

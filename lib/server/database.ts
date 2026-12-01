@@ -26,11 +26,11 @@ export function operatorDatabase() {
   });
 }
 
-export async function transaction<T>(operation: (client: PoolClient) => Promise<T>, pool = getDatabase(), timeoutMs = 5000) {
+export async function transaction<T>(operation: (client: PoolClient) => Promise<T>, pool = getDatabase(), timeoutMs = 5000, readOnlySnapshot = false) {
   const client = await pool.connect();
   let discard = false;
   try {
-    await client.query("BEGIN");
+    await client.query(readOnlySnapshot ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
     await client.query("SELECT set_config('statement_timeout', $1, true)", [String(timeoutMs)]);
     const result = await operation(client);
     await client.query("COMMIT");

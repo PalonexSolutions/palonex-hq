@@ -1,9 +1,9 @@
-import { adminPage } from "@/features/admin/access";
+import { operationsPage } from "@/features/admin/operations-access";
 import { dateTime, EnquiryLink, QueueSummary, StatusPill } from "@/features/admin/view";
 import { queueStats, recentDeliveries } from "@/lib/server/admin-enquiries";
 
 export default async function AdminNotifications() {
-  await adminPage();
+  await operationsPage(true);
   const [queue, deliveries] = await Promise.all([queueStats(), recentDeliveries()]);
   return <>
     <h1>Notifications</h1>

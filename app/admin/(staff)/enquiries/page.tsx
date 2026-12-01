@@ -1,15 +1,17 @@
-import { adminPage } from "@/features/admin/access";
+import { operationsPage } from "@/features/admin/operations-access";
 import { EnquiryList } from "@/features/admin/enquiry-list";
-import { listEnquiries } from "@/lib/server/enquiries";
+import { operationsStaff } from "@/lib/server/admin-enquiries";
+import { inboxPage, listEnquiries } from "@/lib/server/enquiries";
+import { enquiryScope } from "@/lib/server/operations-access";
 
 export default async function AdminEnquiries() {
-  await adminPage();
-  const initial = await listEnquiries();
+  const actor = await operationsPage();
+  const [initial, staff] = await Promise.all([
+    listEnquiries({}, enquiryScope(actor)),
+    actor.role === "manager" ? operationsStaff() : [],
+  ]);
   return <>
     <h1>Enquiries</h1>
-    <EnquiryList initial={{ ...initial, items: initial.items.map(item => ({
-      id: item.id, full_name: item.full_name, email: item.email, subject: item.subject,
-      category: item.category, status: item.status, created_at: item.created_at.toISOString(),
-    })) }} />
+    <EnquiryList initial={inboxPage(initial)} staff={staff} manager={actor.role === "manager"} />
   </>;
 }

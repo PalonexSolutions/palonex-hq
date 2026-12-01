@@ -75,11 +75,11 @@ test("privileged note and status writes produce append-only audit records and su
   assert.equal((await listEnquiries({ search: records[1] })).items[0].id, records[1]);
 
   const id = records[0];
-  await assert.rejects(changeEnquiry(actor, id, { action: "status", from: "NEW", to: "RESOLVED" }), { status: 409 });
-  await changeEnquiry(actor, id, { action: "status", from: "NEW", to: "IN_PROGRESS" });
-  await assert.rejects(changeEnquiry(actor, id, { action: "status", from: "NEW", to: "ARCHIVED" }), { status: 409 });
-  await changeEnquiry(actor, id, { action: "note", note: "Private internal fixture." });
-  const data = await adminEnquiry(id);
+  await assert.rejects(changeEnquiry({ id: actor, role: "manager" }, id, { action: "status", from: "NEW", to: "RESOLVED" }), { status: 409 });
+  await changeEnquiry({ id: actor, role: "manager" }, id, { action: "status", from: "NEW", to: "IN_PROGRESS" });
+  await assert.rejects(changeEnquiry({ id: actor, role: "manager" }, id, { action: "status", from: "NEW", to: "ARCHIVED" }), { status: 409 });
+  await changeEnquiry({ id: actor, role: "manager" }, id, { action: "note", note: "Private internal fixture." });
+  const data = await adminEnquiry(id, { id: actor, role: "manager" });
   assert.equal(data?.enquiry.status, "IN_PROGRESS");
   assert.equal(data?.notes[0].body, "Private internal fixture.");
   assert.deepEqual(data?.audit.map(entry => [entry.actor_id, entry.action, entry.previous_status, entry.new_status]),

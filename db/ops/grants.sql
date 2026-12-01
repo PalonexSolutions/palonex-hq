@@ -6,6 +6,9 @@ GRANT USAGE ON SCHEMA palonex_private TO palonex_runtime, palonex_maintenance;
 
 GRANT SELECT, INSERT ON palonex_private.enquiries TO palonex_runtime;
 GRANT UPDATE (status, updated_at, status_changed_at) ON palonex_private.enquiries TO palonex_runtime;
+GRANT UPDATE (priority, assigned_to, closure_reason, converted_at) ON palonex_private.enquiries TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.enquiry_followup TO palonex_runtime;
+GRANT UPDATE (assigned_to, due_at, description, completed_at) ON palonex_private.enquiry_followup TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.enquiry_rate_limits, palonex_private.enquiry_notifications TO palonex_runtime;
 GRANT SELECT ON palonex_private.admin_user, palonex_private.admin_account, palonex_private.admin_staff TO palonex_runtime;
 GRANT SELECT, INSERT, DELETE ON palonex_private.admin_session TO palonex_runtime;

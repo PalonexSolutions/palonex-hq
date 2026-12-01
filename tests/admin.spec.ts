@@ -9,7 +9,7 @@ test.skip(!database || !process.env.BETTER_AUTH_SECRET, "Requires migrated local
 
 test("direct page visits and admin API requests require a valid session", async ({ page, request }) => {
   const id = randomUUID();
-  for (const path of ["/admin", "/admin/enquiries", `/admin/enquiries/${id}`, "/admin/notifications"]) {
+  for (const path of ["/admin", "/admin/enquiries", `/admin/enquiries/${id}`, "/admin/notifications", "/admin/reports"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/admin/login");
     await expect(page.getByRole("heading", { name: "Staff sign-in" })).toBeVisible();
@@ -17,11 +17,13 @@ test("direct page visits and admin API requests require a valid session", async 
   const headers = { Origin: origin };
   expect((await request.post("/api/admin/enquiries", { headers, data: {} })).status()).toBe(401);
   expect((await request.patch(`/api/admin/enquiries/${id}`, { headers, data: { action: "note", note: "Test" } })).status()).toBe(401);
+  expect((await request.post("/api/admin/reports", { headers, data: {} })).status()).toBe(401);
   expect((await request.delete("/api/admin/session", { headers })).status()).toBe(401);
   expect((await request.post("/api/auth/sign-up/email", { data: {} })).status()).toBe(404);
 });
 
 test("staff can sign in, review real enquiries, audit changes, monitor queue and sign out", async ({ page, context, request }, testInfo) => {
+  test.setTimeout(60_000);
   if (!database || !["localhost", "127.0.0.1"].includes(new URL(database).hostname)) throw new Error("Use a dedicated local database.");
   const db = new pg.Client({ connectionString: database });
   const actor = randomUUID();
@@ -39,7 +41,7 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
       [actor, "Browser Staff Fixture", staffEmail]);
     await db.query('INSERT INTO palonex_private.admin_account (id,"accountId","providerId","userId",password,"createdAt","updatedAt") VALUES ($1,$2,\'credential\',$2,$3,now(),now())',
       [randomUUID(), actor, await hashPassword(password)]);
-    await db.query("INSERT INTO palonex_private.admin_staff (user_id) VALUES ($1)", [actor]);
+    await db.query("INSERT INTO palonex_private.admin_staff (user_id, operations_role) VALUES ($1,'manager')", [actor]);
     await db.query(`
       INSERT INTO palonex_private.enquiries (id,submission_id,fingerprint,full_name,email,organization,category,subject,message,privacy_version)
       VALUES ($1,$2,'fixture','Test Visitor',$3,'Test Organization','product',$4,'Private browser text.','fixture')`,
@@ -98,6 +100,40 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
     await page.getByRole("button", { name: "Add note" }).click();
     await expect(page.getByText("Private note fixture.", { exact: true })).toBeVisible();
     expect((await db.query("SELECT count(*)::int AS count FROM palonex_private.enquiry_audit WHERE enquiry_id=$1 AND actor_id=$2", [id, actor])).rows[0].count).toBe(2);
+
+    await page.getByRole("combobox", { name: "Assigned staff" }).selectOption(actor);
+    await page.getByRole("button", { name: "Save assignment" }).click();
+    await expect(page.getByText("Assignment updated.")).toBeVisible();
+    await page.getByRole("combobox", { name: "Priority", exact: true }).selectOption("HIGH");
+    await page.getByRole("button", { name: "Save priority" }).click();
+    await expect(page.getByText("Priority updated.")).toBeVisible();
+    await page.getByLabel("Follow-up date and time (UTC)").fill("2037-06-10T10:00");
+    await page.getByLabel("Follow-up description").fill("Synthetic call fixture.");
+    await page.getByRole("button", { name: "Schedule follow-up" }).click();
+    await expect(page.getByText("Synthetic call fixture.")).toBeVisible();
+    await page.getByRole("button", { name: "Complete follow-up" }).click();
+    await expect(page.getByText("Follow-up completed.")).toBeVisible();
+    const period = { start: "2002-04-05", end: "2002-04-05" };
+    await nav.getByRole("link", { name: "Reports" }).click();
+    await expect(page.getByRole("heading", { name: "Operations reports" })).toBeVisible();
+    await page.getByLabel("Start date").fill(period.start);
+    await page.getByLabel("End date").fill(period.end);
+    await page.getByRole("button", { name: "Apply period" }).click();
+    await expect(page.getByText("No enquiries in this period.")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download aggregate CSV" }).click();
+    expect((await download).suggestedFilename()).toBe("palonex-operations.csv");
+    const exportResult = await context.request.post("/api/admin/reports", { headers: { Origin: origin }, data: period });
+    expect(exportResult.status()).toBe(200);
+    expect((await exportResult.text())).not.toContain(enquiryEmail);
+    await db.query("UPDATE palonex_private.admin_staff SET operations_role='agent' WHERE user_id=$1", [actor]);
+    expect((await context.request.post("/api/admin/reports", { headers: { Origin: origin }, data: period })).status()).toBe(403);
+    expect((await context.request.patch(api, { headers: { Origin: origin }, data: { action: "assign", staff: null } })).status()).toBe(403);
+    await db.query("UPDATE palonex_private.admin_staff SET operations_role=NULL WHERE user_id=$1", [actor]);
+    expect((await context.request.post("/api/admin/enquiries", { headers: { Origin: origin }, data: {} })).status()).toBe(403);
+    expect((await context.request.patch(api, { headers: { Origin: origin }, data: { action: "note", note: "Denied" } })).status()).toBe(403);
+    await db.query("UPDATE palonex_private.admin_staff SET operations_role='manager' WHERE user_id=$1", [actor]);
+    await page.reload();
 
     await nav.getByRole("link", { name: "Notifications" }).click();
     await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();

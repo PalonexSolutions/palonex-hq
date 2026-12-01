@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { categories } from "./constants.ts";
 
-export const statuses = ["NEW", "IN_PROGRESS", "RESOLVED", "ARCHIVED"] as const;
+export const statuses = ["NEW", "REVIEWING", "QUALIFIED", "IN_PROGRESS", "CONVERTED", "CLOSED", "SPAM", "RESOLVED", "ARCHIVED"] as const;
 export type Status = (typeof statuses)[number];
 
 const oneLine = (min: number, max: number) => z.string().trim().min(min).max(max).regex(/^[^\x00-\x1f\x7f]+$/u, "Use a single line.");
