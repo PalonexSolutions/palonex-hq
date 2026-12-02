@@ -1,5 +1,7 @@
 # Production environment matrix
 
+Production-only releases use the Production column. Preview entries document compatibility behavior and are outside the current deployment workflow. See [Production deployment](PRODUCTION_DEPLOYMENT_GUIDE.md).
+
 Use Node.js 24 and the committed npm lockfile. The build needs no database connection, credentials or mail configuration. Put runtime values in project settings, separated by environment. Never use a `NEXT_PUBLIC_*` prefix for any item below. Values marked nonsecret are still server configuration. Generate independent secrets of at least 32 characters with `openssl rand -hex 32`.
 
 | Variable | Classification | Local | Vercel Preview | Vercel Production |

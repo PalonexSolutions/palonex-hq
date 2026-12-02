@@ -4,6 +4,7 @@ import { HttpError } from "./http.ts";
 import { staffEmail } from "../../features/admin/schema.ts";
 
 export const staffModules = {
+  accounts: {column:"account_role", command:"account-role", roles:{manager:["read","manage"]}},
   operations: {column:"operations_role", command:"operations-role", roles:{
     agent:["read","edit"], manager:["read","edit","manage","report"],
   }},

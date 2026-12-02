@@ -141,6 +141,11 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
     expect((await db.query("SELECT attempts,sent_at FROM palonex_private.enquiry_notifications WHERE enquiry_id=$1", [id])).rows[0]).toEqual({ attempts: 0, sent_at: null });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
 
+    const accountAPI = (data: object) => context.request.post("/api/admin/accounts", { headers: { Origin: origin }, data });
+    expect((await accountAPI({ action: "list", search: "", page: 1 })).status()).toBe(403);
+    expect((await accountAPI({ action: "status", id: publicId, from: "active", to: "suspended" })).status()).toBe(403);
+    await db.query("UPDATE palonex_private.admin_staff SET account_role='manager' WHERE user_id=$1",[actor]);
+    await page.reload();
     await nav.getByRole("link", { name: "Public accounts" }).click();
     await page.getByLabel("Search public accounts").fill(publicId);
     await page.getByRole("button", { name: "Search accounts" }).click();
@@ -155,6 +160,11 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
     await expect(page.getByText("Account reactivated.")).toBeVisible();
     expect((await db.query("SELECT count(*)::int AS count FROM palonex_private.identity_audit WHERE user_id=$1 AND actor_id=$2", [publicId, actor])).rows[0].count).toBe(2);
 
+    await db.query("UPDATE palonex_private.admin_staff SET account_role=NULL WHERE user_id=$1",[actor]);
+    expect((await accountAPI({ action: "list", search: "", page: 1 })).status()).toBe(403);
+
+    // Sign out from a page that remains available after revocation.
+    await page.goto("/admin");
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/admin/login");
     expect((await request.post("/api/admin/enquiries", {

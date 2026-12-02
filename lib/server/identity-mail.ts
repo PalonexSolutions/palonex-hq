@@ -92,7 +92,8 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
       SELECT m.id FROM palonex_private.identity_mail m JOIN palonex_private.identity_user u ON u.id=m.user_id
       WHERE m.expires_at>now() AND m.consumed_at IS NULL AND m.payload IS NOT NULL
         AND m.sent_at IS NULL AND m.attempts<5 AND m.available_at<=now() AND u.status='active'
-        AND ($3::boolean OR (m.id=$2::uuid AND m.kind=$4 AND (m.kind <> 'verify' OR NOT u."emailVerified")))
+        AND (m.kind <> 'verify' OR NOT u."emailVerified")
+        AND ($3::boolean OR (m.id=$2::uuid AND m.kind=$4))
       ORDER BY m.available_at, m.id LIMIT (CASE WHEN $3 THEN 5 ELSE 1 END) FOR UPDATE OF m SKIP LOCKED
     ), claimed AS (
       UPDATE palonex_private.identity_mail m SET lease=$1,attempts=attempts+1,available_at=now()+interval '2 minutes'
@@ -101,6 +102,14 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
     SELECT claimed.id, claimed.kind, claimed.payload,u.email FROM claimed JOIN palonex_private.identity_user u ON u.id=claimed.user_id`, [lease, selection?.jobId ?? null, selection === undefined, selection?.kind ?? null]);
   const results = await Promise.all(rows.map(async row => {
     try {
+      // Recheck just before handing the message to the provider. A concurrent
+      // supersession or account change after provider handoff cannot recall mail.
+      const current = await db.query(`
+        SELECT 1 FROM palonex_private.identity_mail m JOIN palonex_private.identity_user u ON u.id=m.user_id
+        WHERE m.id=$1 AND m.lease=$2 AND m.available_at>now() AND m.expires_at>now()
+          AND m.consumed_at IS NULL AND m.payload IS NOT NULL AND u.status='active'
+          AND (m.kind<>'verify' OR NOT u."emailVerified")`,[row.id,lease]);
+      if (!current.rowCount) return "skipped";
       const verify = row.kind === "verify";
       const url = identityMailLink(row.kind, row.payload, row.id);
       const subject = verify ? "Verify your PaLoNex account" : "Reset your PaLoNex password";
@@ -114,5 +123,5 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
       return false;
     }
   }));
-  return { sent: results.filter(Boolean).length, failed: results.filter(value => !value).length };
+  return { sent: results.filter(value => value === true).length, failed: results.filter(value => value === false).length };
 }

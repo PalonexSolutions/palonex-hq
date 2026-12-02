@@ -29,7 +29,9 @@ async function pendingMigrations(client: PoolClient) {
 }
 
 const mode = process.argv[2] || "apply";
-if (!["apply", "status"].includes(mode)) throw new Error("Use apply or status.");
+if (!["apply", "status", "dry-run"].includes(mode)) throw new Error("Use apply, status, or dry-run.");
+const dryRun = new Error("Rollback validated migrations.");
+let validated: string[] = [];
 const pool = operatorDatabase();
 try {
   if (mode === "status") {
@@ -43,6 +45,7 @@ try {
     const applied = await transaction(async client => {
       const { rows: [lock] } = await client.query<{ acquired: boolean }>("SELECT pg_try_advisory_xact_lock(7283104) AS acquired");
       if (!lock.acquired) throw new Error("Another migration operator holds the migration lock.");
+      await client.query("SET LOCAL lock_timeout = '5s'");
       const pending = await pendingMigrations(client);
       await client.query("CREATE SCHEMA IF NOT EXISTS palonex_private");
       await client.query("REVOKE ALL ON SCHEMA palonex_private FROM PUBLIC");
@@ -53,14 +56,20 @@ try {
         await client.query(sql);
         await client.query("INSERT INTO palonex_private.schema_migrations (name, checksum) VALUES ($1, $2)", [name, checksum]);
       }
-      return pending.map(file => file.name);
+      const names = pending.map(file => file.name);
+      if (mode === "dry-run") { validated = names; throw dryRun; }
+      return names;
     }, pool, 60_000);
     console.log(JSON.stringify({ event: "database.migrations_applied", applied }));
   }
 } catch (error) {
-  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" && /^[A-Z0-9]{5}$/.test(error.code)
-    ? error.code : undefined;
-  console.error(JSON.stringify({ event: "database.migration_failed", phase: mode, code,
-    reason: error instanceof Error && (error.message.startsWith("Applied migration") || error.message.startsWith("Another migration")) ? error.message : undefined }));
-  process.exitCode = 1;
+  if (error === dryRun) {
+    console.log(JSON.stringify({event:"database.migration_dry_run",validated,rolledBack:true}));
+  } else {
+    const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" && /^[A-Z0-9]{5}$/.test(error.code)
+      ? error.code : undefined;
+    console.error(JSON.stringify({ event: "database.migration_failed", phase: mode, code,
+      reason: error instanceof Error && (error.message.startsWith("Applied migration") || error.message.startsWith("Another migration")) ? error.message : undefined }));
+    process.exitCode = 1;
+  }
 } finally { await pool.end(); }

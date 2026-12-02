@@ -19,7 +19,12 @@ export async function GET() {
   const response = apiRequest("database.health_failed");
   try {
     const { rows: [result] } = await getDatabase().query<{ ready: boolean }>(`
-      SELECT bool_and(coalesce(has_table_privilege(relation, 'SELECT'), false)) AS ready
+      SELECT bool_and(coalesce(has_table_privilege(relation, 'SELECT'), false))
+        AND EXISTS (
+          SELECT 1 FROM pg_attribute
+          WHERE attrelid=to_regclass('palonex_private.admin_staff')
+            AND attname='account_role' AND NOT attisdropped
+        ) AS ready
       FROM (SELECT to_regclass(name) AS relation FROM unnest($1::text[]) AS name) AS required`, [required]);
     if (!result.ready) throw new Error("The runtime schema is incomplete or inaccessible.");
     return response.json({ status: "ok" });

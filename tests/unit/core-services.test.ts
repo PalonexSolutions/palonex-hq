@@ -28,3 +28,23 @@ test("API correlation uses a generated ID and preserves the response shape",asyn
   assert.equal(response.headers.get("cache-control"),"no-store");
   assert.deepEqual(await response.json(),{ok:true});
 });
+
+test("staff capability matrix grants only the listed operations", () => {
+  const expected = {
+    accounts: { manager: ["read","manage"] },
+    operations: { agent: ["read","edit"], manager: ["read","edit","manage","report"] },
+    insights: { writer: ["read","edit"], editor: ["read","edit","publish"], administrator: ["read","edit","publish","manage"] },
+    products: { editor: ["read","edit"], publisher: ["read","edit","publish","manage"] },
+    internhub: { reviewer: ["read","edit","documents"], manager: ["read","edit","manage","report","documents"] },
+    connect: { viewer: ["read"], reviewer: ["read","edit"], manager: ["read","edit","manage","report","documents"] },
+  } as const;
+  const roles = new Set(Object.values(expected).flatMap(module=>Object.keys(module)));
+  for (const area of Object.keys(expected) as (keyof typeof expected)[]) {
+    const scoped: Readonly<Record<string, readonly string[]>> = expected[area];
+    for (const role of [null,...roles]) {
+      for (const action of ["read","edit","manage","report","publish","documents"] as const) {
+        assert.equal(capabilityAllowed(area,role,action),Boolean(role && scoped[role]?.includes(action)),`${area}/${role}/${action}`);
+      }
+    }
+  }
+});

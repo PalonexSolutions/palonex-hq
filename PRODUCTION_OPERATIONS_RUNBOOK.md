@@ -113,3 +113,15 @@ SQLSTATE `42501` identifies an insufficient privilege. Inspect the exact targete
 6. Verify Production health and HTTPS before reopening access. Validate registration writes, sessions, and queue behavior locally. Record the resolution with recovery metrics and approved follow-up.
 
 Provider documentation for owner verification includes [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Neon branching and restore](https://neon.com/docs/introduction/branch-restore), and [Resend domain verification](https://resend.com/docs/dashboard/domains/introduction).
+
+## Coordinated migration rehearsal
+
+Use a disposable PostgreSQL target and synthetic fixtures. Export the
+existing private schema in custom format with `pg_dump`, record its SHA-256,
+and restore to a fresh database with `pg_restore --no-owner --no-privileges
+--exit-on-error`. Check record counts, roles and migration ledger. Run
+`npm run db:migrate -- dry-run` and verify that the ledger is unchanged.
+Apply the pending batch, reapply grants, and run the effective grant
+verification script. Repeat apply to confirm no pending migrations. This
+checks a logical restore; hosted Neon recovery and PITR require separate
+owner verification. See [release readiness](RELEASE_READINESS.md).

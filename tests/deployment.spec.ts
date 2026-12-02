@@ -5,6 +5,7 @@ test("public pages and private endpoints return their security headers", async (
   expect(home.ok()).toBe(true);
   expect(home.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(home.headers()["content-security-policy"]).toContain("form-action 'self'");
+  expect(home.headers()["content-security-policy"]).toContain("script-src-attr 'none'");
   expect(home.headers()["x-content-type-options"]).toBe("nosniff");
   expect(home.headers()["permissions-policy"]).toContain("camera=()");
   expect(home.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
@@ -14,6 +15,11 @@ test("public pages and private endpoints return their security headers", async (
     expect(result.headers()["cache-control"]).toContain("no-store");
     expect(result.headers()["referrer-policy"]).toBe("no-referrer");
     expect(result.headers()["x-robots-tag"]).toContain("noindex");
+    if (path === "/api/health/database" && process.env.TEST_DATABASE_URL) {
+      expect(result.status()).toBe(200);
+      expect(await result.json()).toEqual({ status: "ok" });
+      expect(result.headers()["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+    }
   }
 });
 

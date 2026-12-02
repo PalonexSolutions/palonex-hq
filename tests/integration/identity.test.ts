@@ -150,3 +150,29 @@ test("selected delivery only claims the specified eligible verification job", as
     await db.query("DELETE FROM palonex_private.identity_user WHERE id=ANY($1::text[])", [fixtureIds]);
   }
 });
+
+test("concurrent workers send once and skip expired or already-verified verification jobs", async () => {
+  const account = await identityAuth().api.signUpEmail({ body: {
+    name: "Concurrent mail fixture", email: `${randomUUID()}@example.test`, password, consentVersion, consentedAt: new Date(),
+  } });
+  const id = account.user.id;
+  const claimed: string[] = [];
+  const provider = { async send(_message: unknown, key: string) { claimed.push(key); } };
+  try {
+    await enqueueIdentityEmail("verify", id, "Synthetic verification token");
+    await db.query('UPDATE palonex_private.identity_user SET "emailVerified"=true WHERE id=$1',[id]);
+    assert.deepEqual(await deliverIdentityMail(provider,"sender@example.test"),{sent:0,failed:0});
+    await db.query('UPDATE palonex_private.identity_user SET "emailVerified"=false WHERE id=$1',[id]);
+    await db.query("UPDATE palonex_private.identity_mail SET expires_at=now()-interval '1 second' WHERE user_id=$1",[id]);
+    assert.deepEqual(await deliverIdentityMail(provider,"sender@example.test"),{sent:0,failed:0});
+    assert.equal(claimed.length,0);
+    await enqueueIdentityEmail("verify", id, "New synthetic verification token");
+    const attempts = await Promise.all([
+      deliverIdentityMail(provider,"sender@example.test"),deliverIdentityMail(provider,"sender@example.test"),
+    ]);
+    assert.equal(attempts.reduce((sum,row)=>sum+row.sent,0),1);
+    assert.equal(claimed.length,1);
+  } finally {
+    await db.query("DELETE FROM palonex_private.identity_user WHERE id=$1",[id]);
+  }
+});

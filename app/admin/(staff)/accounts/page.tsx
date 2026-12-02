@@ -1,10 +1,13 @@
+import { notFound } from "next/navigation";
+import { canStaff } from "@/lib/server/staff-capabilities";
 import { adminPage } from "@/features/admin/access";
 import { PublicAccounts } from "@/features/admin/public-accounts";
 import { Metrics } from "@/features/admin/view";
 import { identityCounts, identityListing } from "@/lib/server/identity-admin";
 
 export default async function AdminAccounts() {
-  await adminPage();
+  const staff = await adminPage();
+  if (!await canStaff(staff.id,"accounts","manage")) notFound();
   const [counts, listing] = await Promise.all([identityCounts(), identityListing("", 1)]);
   return <>
     <h1>Public accounts</h1>

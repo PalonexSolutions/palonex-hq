@@ -1,3 +1,4 @@
+import { canStaff } from "@/lib/server/staff-capabilities";
 import { connectRole } from "@/lib/server/connect";
 import Link from "next/link";
 import { adminPage } from "@/features/admin/access";
@@ -8,7 +9,7 @@ import { LogoutButton } from "@/features/admin/auth-controls";
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const staff = await adminPage();
-  const [role, catalogRole, hiringRole, partnershipRole] = await Promise.all([operationsRole(staff.id), productRole(staff.id), recruitmentRole(staff.id), connectRole(staff.id)]);
+  const [role, catalogRole, hiringRole, partnershipRole, accounts] = await Promise.all([operationsRole(staff.id), productRole(staff.id), recruitmentRole(staff.id), connectRole(staff.id), canStaff(staff.id,"accounts","manage")]);
   return <div className="shell admin-shell">
     <header className="admin-header">
       <div><p className="eyebrow">PALONEX HQ ADMIN</p><p className="admin-staff-name">{staff.name}</p></div>
@@ -23,7 +24,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
         {hiringRole && <Link href="/admin/internhub" prefetch={false}>Recruitment</Link>}
         {partnershipRole && <Link href="/admin/connect" prefetch={false}>Connect</Link>}
         <Link href="/admin/insights" prefetch={false}>Insights</Link>
-        <Link href="/admin/accounts" prefetch={false}>Public accounts</Link>
+        {accounts && <Link href="/admin/accounts" prefetch={false}>Public accounts</Link>}
       </nav>
       <LogoutButton />
     </header>
