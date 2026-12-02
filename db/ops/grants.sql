@@ -24,6 +24,11 @@ GRANT SELECT ON palonex_private.identity_role TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.identity_rate, palonex_private.identity_mail TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.identity_audit TO palonex_runtime;
 GRANT USAGE ON SEQUENCE palonex_private.identity_audit_id_seq TO palonex_runtime;
+GRANT SELECT, INSERT, UPDATE ON palonex_private.notification_preference TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.platform_notification TO palonex_runtime;
+GRANT UPDATE (read_at) ON palonex_private.platform_notification TO palonex_runtime;
+-- Staff-access audit and private document tables remain operator-only until storage activation.
+
 GRANT SELECT ON palonex_private.connect_public_opportunity TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.connect_organization, palonex_private.connect_opportunity TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.connect_request, palonex_private.connect_meeting,

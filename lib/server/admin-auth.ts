@@ -82,6 +82,7 @@ export async function provisionAdmin(email: string, name: string, password: stri
       INSERT INTO palonex_private.admin_account (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
       VALUES ($1,$2,'credential',$2,$3,now(),now())`, [randomUUID(), id, hash]);
     await client.query("INSERT INTO palonex_private.admin_staff (user_id) VALUES ($1)", [id]);
+    await client.query("INSERT INTO palonex_private.staff_access_audit (target_id,module,action) VALUES ($1,'staff','provisioned')",[id]);
   }, pool);
   return id;
 }
@@ -94,6 +95,7 @@ export async function disableAdmin(email: string, pool = getDatabase()) {
       WHERE s.user_id=u.id AND u.email=$1 RETURNING s.user_id`, [validEmail]);
     if (!rows[0]) return false;
     await client.query('DELETE FROM palonex_private.admin_session WHERE "userId"=$1', [rows[0].user_id]);
+    await client.query("INSERT INTO palonex_private.staff_access_audit (target_id,module,action) VALUES ($1,'staff','disabled')",[rows[0].user_id]);
     return true;
   }, pool);
 }

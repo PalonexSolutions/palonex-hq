@@ -73,7 +73,7 @@ export async function requireIdentity(headers: Headers, role: PublicRole = "regi
   return user;
 }
 
-const limits = { register: 3, login: 10, resend: 3, forgot: 3, verify: 8, reset: 8, password: 6, profile: 20, intern_profile: 20, intern_apply: 5, connect_write: 20, connect_submit: 5 } as const;
+const limits = { register: 3, login: 10, resend: 3, forgot: 3, verify: 8, reset: 8, password: 6, profile: 20, intern_profile: 20, intern_apply: 5, connect_write: 20, connect_submit: 5, notification_settings: 30 } as const;
 
 export async function limitIdentity(request: Request, operation: keyof typeof limits, subject: string) {
   const value = trustedClientIp(request);

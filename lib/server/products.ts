@@ -1,4 +1,5 @@
 import "server-only";
+import { staffRole } from "./staff-capabilities.ts";
 import type { PoolClient } from "pg";
 import { destinationURL, productTransitions, type Product, type ProductInput, type ProductRole } from "../../features/products/schema.ts";
 import { getDatabase, transaction } from "./database.ts";
@@ -24,11 +25,7 @@ export async function productCategories() {
   return (await getDatabase().query<Category>("SELECT slug, name FROM palonex_private.product_category ORDER BY name, slug")).rows;
 }
 
-export async function productRole(id: string) {
-  const { rows } = await getDatabase().query<{ product_role: ProductRole | null }>(
-    "SELECT product_role FROM palonex_private.admin_staff WHERE user_id=$1 AND enabled", [id]);
-  return rows[0]?.product_role ?? null;
-}
+export function productRole(id: string) { return staffRole("products",id); }
 
 export async function productStaff(id: string): Promise<ProductActor> {
   const role = await productRole(id);

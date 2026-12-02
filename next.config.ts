@@ -22,6 +22,8 @@ export default {
       { source: "/api/admin/:path*", headers: privateHeaders },
       { source: "/api/identity/:path*", headers: privateHeaders },
       { source: "/api/internal/:path*", headers: privateHeaders },
+      { source: "/account/notifications", headers: privateHeaders },
+      { source: "/api/account/notifications", headers: privateHeaders },
       { source: "/api/connect/:path*", headers: privateHeaders },
       { source: "/connect/:privatePage(dashboard|organization|requests)/:path*", headers: privateHeaders },
       { source: "/api/internhub/:path*", headers: privateHeaders },

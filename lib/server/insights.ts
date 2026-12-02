@@ -1,4 +1,5 @@
 import "server-only";
+import { staffRole } from "./staff-capabilities.ts";
 import { getDatabase, transaction } from "./database.ts";
 import { HttpError } from "./http.ts";
 import { validateInsightCover } from "./insight-media.ts";
@@ -49,11 +50,9 @@ export async function insightCategories() {
 }
 
 export async function publishingStaff(id: string): Promise<Staff> {
-  const { rows } = await getDatabase().query<{ publishing_role: PublishingRole | null }>(
-    "SELECT publishing_role FROM palonex_private.admin_staff WHERE user_id = $1 AND enabled", [id],
-  );
-  if (!rows[0]?.publishing_role) throw new HttpError(403, "Publishing access is required.");
-  return { id, role: rows[0].publishing_role };
+  const role = await staffRole("insights",id);
+  if (!role) throw new HttpError(403, "Publishing access is required.");
+  return { id, role };
 }
 
 export async function updateCategory(actor: Staff, category: Category) {

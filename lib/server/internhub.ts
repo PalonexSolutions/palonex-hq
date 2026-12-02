@@ -1,4 +1,6 @@
 import "server-only";
+import { notifyPublicAccount } from "./platform-notifications.ts";
+import { capabilityAllowed, staffRole } from "./staff-capabilities.ts";
 import type { PoolClient } from "pg";
 import { applicationTransitions, opportunityTransitions, withdrawable, type ApplicationStatus,
   type OpportunityInput, type ProfileInput, type RecruitmentRole, type ReviewInput } from "../../features/internhub/schema.ts";
@@ -16,13 +18,10 @@ const db = getDatabase;
 const opportunityTable = "palonex_private.intern_opportunity";
 const visible = "palonex_private.intern_open_opportunity";
 
-export async function recruitmentRole(id: string) {
-  return (await db().query<{ recruitment_role: RecruitmentRole | null }>(
-    "SELECT recruitment_role FROM palonex_private.admin_staff WHERE user_id=$1 AND enabled", [id])).rows[0]?.recruitment_role ?? null;
-}
+export function recruitmentRole(id: string) { return staffRole("internhub",id); }
 
 function manager(actor: Staff) {
-  if (actor.role !== "manager") throw new HttpError(403, "Recruitment manager access is required.");
+  if (!capabilityAllowed("internhub",actor.role,"manage")) throw new HttpError(403, "Recruitment manager access is required.");
 }
 
 export async function recruitmentStaff() {
@@ -58,11 +57,19 @@ export async function staffOpportunities(page: number) {
 
 async function audit(client: PoolClient, actor: Candidate | Staff, key: { opportunity: string } | { application: string },
   action: string, from: string | null = null, to: string | null = null, candidateVisible = false, detail: string | null = null) {
-  await client.query(`INSERT INTO palonex_private.intern_audit
+  const {rows:[event]} = await client.query<{id:string}>(`INSERT INTO palonex_private.intern_audit
     (opportunity,application_id,actor_id,actor_kind,action,previous_status,new_status,candidate_visible,detail)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
   ["opportunity" in key ? key.opportunity : null, "application" in key ? key.application : null, actor.id,
     "role" in actor ? "staff" : "candidate", action, from, to, candidateVisible, detail]);
+  if (candidateVisible && "role" in actor && "application" in key) {
+    const {rows:[row]} = await client.query<{candidate_id:string}>(
+      "SELECT candidate_id FROM palonex_private.intern_application WHERE id=$1",[key.application]);
+    await notifyPublicAccount(client,{
+      owner:row.candidate_id,module:"internhub",resource:key.application,source:event.id,
+      kind:action.startsWith("interview_")?"interview":"activity",
+    });
+  }
 }
 
 export async function saveOpportunity(actor: Staff, input: OpportunityInput) {

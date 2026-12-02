@@ -292,3 +292,47 @@ encrypted outbox contract. Existing identity mail and enquiry delivery are uncha
 Set a Connect retention policy and verified data-request
 process before publishing real opportunities. Account deletion cascades to
 owned Connect records. There is no automatic Connect purge.
+
+## Core platform services
+
+Apply pending migrations 004–009 in order on the direct operator connection,
+then reapply `db/ops/grants.sql` before approving an application release.
+Migration 009 adds staff-access audit, in-app notification preferences and
+inbox tables, and private-document metadata and access audit. It backfills
+no privileges, inbox items, or documents. Continue using the existing staff
+CLI commands for role grants and revocation. Create, disable, and role
+changes now record the database operator principal. Use individually
+attributable operator sessions where available.
+
+Deploy schema and grants first. Validate on a disposable database with the
+restricted runtime role. An application rollback can leave migration 009's
+tables in place. Older code will neither consume nor create new inbox items.
+Keep role, document and activity history intact when rolling back. Review
+retention policy and backups before any later cleanup.
+
+### Private storage activation
+
+The server interface accepts owner-scoped PDF attachments for an existing
+InternHub application or submitted Connect request. It checks file type,
+filename, header and trailer, a 5 MiB limit, and download size and SHA-256.
+Keys are independently generated UUIDs and original filenames are discarded.
+Downloads use private attachment headers. Staff need the document capability
+in the owning module. There are no deployed upload or download routes.
+The regular runtime role has no access to the document tables.
+
+Before activation, select a private S3-compatible bucket with public access
+blocked, encryption at rest, restricted server-side credentials, and bounded
+operation timeouts. Configure provider endpoint, region, bucket and credentials
+on the server. Use a dedicated restricted database role for storage metadata,
+audit inserts, and owner checks on the linked records. Review its exact grants
+and keep it separate from the regular app runtime. Validate private access and
+recovery with non-sensitive fixtures. File signatures are format checks.
+Add quarantine, malware scanning and reviewed release controls before accepting
+real PDFs. Keep files unavailable until scanning completes.
+
+Store and check object integrity before allowing downloads. Monitor sanitized
+storage failures and reconcile unreferenced objects when an operation failed
+or its result was ambiguous. Coordinate object deletion and metadata deletion
+when processing retention or removal requests. Document references prevent
+account deletion until they are removed. No signed URLs or public file links
+are issued, and this release does not activate storage.

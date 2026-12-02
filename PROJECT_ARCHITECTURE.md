@@ -98,3 +98,71 @@ product and event. The existing mail queues and account flows remain unchanged.
 Discovery analytics are deferred. The catalog adds no browser tracking, event
 collection, or analytics provider. Evaluate consent, retention, purpose and coarse
 aggregates before adding discovery events.
+
+## Core platform services
+
+### Identity and capabilities
+
+A verified public account is the single principal for the website, InternHub
+candidacy and Connect applications. Each domain checks its own resource
+ownership. Staff use a separate Better Auth instance, session cookies, tables,
+and secrets, with an enabled staff record checked on each protected request.
+A public account conveys no staff rights. The capability registry maps each
+existing staff role to its module permissions. Domain checks still govern
+transitions, draft visibility, assignments, and candidate or applicant ownership.
+
+Connect organization profiles remain private, single-owner records. A submitted
+request retains a snapshot. An organization profile is self-described. A future
+shared organization model should add explicit organization IDs and invitation-
+based membership with owner and member roles. Keep each existing profile
+separate during migration, with an explicit owner mapping. Require separately
+verified evidence before attaching any verification status or combining records.
+Neither membership nor sharing a domain gives staff access.
+
+### Notifications and audit
+
+Public account notifications contain an event reference and a category.
+InternHub and Connect write notifications in the same transaction as
+candidate-visible staff activity. The rows become visible only after commit.
+The module and source event ID are the idempotency key. Muting either module
+suppresses new items from that module. It leaves domain history and required
+account mail intact. The account inbox shows the most recent 50 items.
+There is no staff inbox or new email worker.
+
+The existing encrypted identity email queue remains the verification and
+recovery path. Its provider, leases, retry policy, and Resend idempotency key
+are unchanged. Before adding other email, approve templates and recipient
+scope, and use an encrypted outbox derived from committed domain event IDs.
+Keep identity tokens separate from general messages. Test retry, expiry,
+leases, and suppression with a mocked provider.
+
+Keep existing domain histories for context and visibility. Use a stable actor
+reference and actor kind, module, action, resource kind and ID, and UTC
+timestamp. Existing tables encode module and resource kind by their names
+and foreign keys. Store only the transition or metadata needed to explain
+the action. Decision histories with private notes remain domain-scoped.
+Authorized CLI operations append staff access changes with the PostgreSQL
+operator principal and target ID, without storing contact data. The runtime
+role has no staff audit access. File access audit stores the document ID,
+actor, action, and time. Append audit rows within the protected mutation
+transaction. For a download, record access before returning bytes.
+
+### API and monitoring
+
+Keep current browser routes and JSON shapes. Validate bounded request bodies
+with Zod after server authentication and check same origin before accepting
+mutations. Keep private reads and responses uncached. Pass resource IDs only
+through explicit owner or staff checks. Preserve existing cursor or validated
+page rules per domain. For a future independent product, version external
+contracts under a dedicated `/api/v1` boundary, use scoped credentials, define
+idempotency and pagination explicitly, and use opaque account references.
+Product integrations should never consume app tables or reuse staff cookies.
+
+Use server-generated request identifiers on the account notification, Connect,
+InternHub, and database health APIs. Return the ID in `X-Request-ID` and
+include it in structured failure events. Do not log request bodies, tokens,
+credentials, private records, raw provider responses, or SQL errors. The
+database health route checks representative runtime tables and views and
+returns generic readiness. Existing protected workers report aggregate
+delivery outcomes. Correlate email worker failures using the existing job
+IDs. No monitoring provider is required.

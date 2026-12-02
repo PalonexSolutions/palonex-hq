@@ -64,6 +64,8 @@ test("InternHub recruitment lifecycle, application race, ownership, interviews a
     assert.ok(!JSON.stringify(visible).includes(manager.id));
     assert.ok(!JSON.stringify(visible).includes("Private evaluation fixture"));
     assert.ok(visible?.events.some(event=>event.action==="interview_rescheduled"));
+    const notifications = await db.query("SELECT kind FROM palonex_private.platform_notification WHERE owner_id=$1 AND module='internhub' ORDER BY source_id",[candidate.id]);
+    assert.deepEqual(notifications.rows.map(row=>row.kind),["activity","activity","interview","interview"]);
     const staff = await staffApplication(id);
     assert.ok(staff?.events.some(event=>event.detail==="Private evaluation fixture"));
     await withdrawApplication(candidate,id);

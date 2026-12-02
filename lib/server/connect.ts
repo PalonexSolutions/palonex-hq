@@ -1,4 +1,6 @@
 import "server-only";
+import { notifyPublicAccount } from "./platform-notifications.ts";
+import { capabilityAllowed, staffRole } from "./staff-capabilities.ts";
 import type { PoolClient } from "pg";
 import { active, transitions, type OpportunityInput, type Organization, type Proposal, type Role, type StaffChange, type Status } from "../../features/connect/schema.ts";
 import { getDatabase, transaction } from "./database.ts";
@@ -14,11 +16,7 @@ type Meeting = { id: string; scheduled_at: Date; zone: string; kind: string; det
 const requestTable = "palonex_private.connect_request";
 const publicView = "palonex_private.connect_public_opportunity";
 
-export async function connectRole(id: string) {
-  const { rows } = await getDatabase().query<{connect_role: Role|null}>(
-    "SELECT connect_role FROM palonex_private.admin_staff WHERE user_id=$1 AND enabled", [id]);
-  return rows[0]?.connect_role ?? null;
-}
+export function connectRole(id: string) { return staffRole("connect",id); }
 export async function connectStaff() {
   return (await getDatabase().query<{id:string;name:string}>(`SELECT s.user_id id,u.name
     FROM palonex_private.admin_staff s JOIN palonex_private.admin_user u ON u.id=s.user_id
@@ -30,8 +28,14 @@ async function audit(client: PoolClient, actor: Applicant|Staff, action: string,
     (request_id,opportunity,actor_id,actor_kind,action,previous_status,next_status) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
   [request,opportunity,actor.id,"role" in actor?"staff":"applicant",action,from,to]);
 }
-async function addUpdate(client: PoolClient, id: string, kind: string, body: string) {
-  await client.query("INSERT INTO palonex_private.connect_update(request_id,kind,body) VALUES ($1,$2,$3)",[id,kind,body]);
+async function addUpdate(client: PoolClient, id: string, kind: string, body: string, notify = false) {
+  const {rows:[event]} = await client.query<{id:string}>(
+    "INSERT INTO palonex_private.connect_update(request_id,kind,body) VALUES ($1,$2,$3) RETURNING id",[id,kind,body]);
+  if (notify) {
+    const {rows:[row]} = await client.query<{owner_id:string}>(`SELECT owner_id FROM ${requestTable} WHERE id=$1`,[id]);
+    await notifyPublicAccount(client,{owner:row.owner_id,module:"connect",resource:id,source:event.id,
+      kind:kind==="meeting"||kind==="meeting_cancelled"?"meeting":kind==="information_requested"?"information":"activity"});
+  }
 }
 export async function publicOpportunities(q = "", kind = "", page = 1) {
   return (await getDatabase().query<Opportunity>(`SELECT * FROM ${publicView}
@@ -51,7 +55,7 @@ export async function staffOpportunity(slug: string) {
   return (await getDatabase().query<ManagedOpportunity>("SELECT * FROM palonex_private.connect_opportunity WHERE slug=$1",[slug])).rows[0];
 }
 export async function saveOpportunity(staff: Staff, input: OpportunityInput) {
-  if (staff.role!=="manager") throw new HttpError(403,"Connect manager access is required.");
+  if (!capabilityAllowed("connect",staff.role,"manage")) throw new HttpError(403,"Connect manager access is required.");
   await transaction(async client=>{
     const {rows:[previous]} = await client.query<{status:string}>(
       "SELECT status FROM palonex_private.connect_opportunity WHERE slug=$1 FOR UPDATE",[input.slug]);
@@ -183,7 +187,7 @@ export async function staffRequest(id: string) {
 }
 
 export async function review(staff: Staff,id: string,change: StaffChange) {
-  if (staff.role==="viewer") throw new HttpError(403,"Connect reviewer access is required.");
+  if (!capabilityAllowed("connect",staff.role,"edit")) throw new HttpError(403,"Connect reviewer access is required.");
   if (staff.role!=="manager" && (change.action==="assign" || change.action==="meeting" || change.action==="meeting_cancelled" ||
     (change.action==="status" && ["accepted","declined","closed"].includes(change.to)))) {
     throw new HttpError(403,"Connect manager access is required.");
@@ -195,10 +199,10 @@ export async function review(staff: Staff,id: string,change: StaffChange) {
       await client.query(`UPDATE ${requestTable} SET status=$2,updated_at=now(),
         first_review_at=coalesce(first_review_at,now()),decision=CASE WHEN $2 IN ('accepted','declined') THEN $2 ELSE decision END WHERE id=$1`,[id,change.to]);
       if (!active(change.to) && await cancelMeeting(client,id)) {
-        await addUpdate(client,id,"meeting_cancelled","Meeting cancelled.");
+        await addUpdate(client,id,"meeting_cancelled","Meeting cancelled.",true);
         await audit(client,staff,"meeting_cancelled",id);
       }
-      await addUpdate(client,id,"status",`Status changed to ${change.to.replaceAll("_"," ")}.`);
+      await addUpdate(client,id,"status",`Status changed to ${change.to.replaceAll("_"," ")}.`,true);
       await audit(client,staff,"status_changed",id,null,item.status,change.to);
       return;
     }
@@ -213,17 +217,17 @@ export async function review(staff: Staff,id: string,change: StaffChange) {
       await client.query(`UPDATE ${requestTable} SET reviewer_id=$2 WHERE id=$1`,[id,change.staff]);
     } else if (change.action==="message" || change.action==="information_requested") {
       if (change.action==="information_requested" && !active(item.status)) throw new HttpError(409,"This request is no longer open.");
-      await addUpdate(client,id,change.action,change.body);
+      await addUpdate(client,id,change.action,change.body,true);
     } else if (change.action==="meeting") {
       if (!active(item.status) || Date.parse(change.at)<=Date.now()) throw new HttpError(409,"Choose a future time for an active request.");
       const rescheduled = await cancelMeeting(client,id);
       await client.query(`INSERT INTO palonex_private.connect_meeting(request_id,scheduled_at,zone,kind,details)
         VALUES ($1,$2,$3,$4,$5)`,[id,change.at,change.zone,change.kind,change.details]);
-      await addUpdate(client,id,"meeting",rescheduled?"Meeting rescheduled.":"Meeting scheduled.");
+      await addUpdate(client,id,"meeting",rescheduled?"Meeting rescheduled.":"Meeting scheduled.",true);
       event = rescheduled?"meeting_rescheduled":"meeting_scheduled";
     } else if (change.action==="meeting_cancelled") {
       if (!await cancelMeeting(client,id,change.id)) throw new HttpError(409,"This meeting is no longer active.");
-      await addUpdate(client,id,"meeting_cancelled","Meeting cancelled.");
+      await addUpdate(client,id,"meeting_cancelled","Meeting cancelled.",true);
     }
     if (change.action!=="note" && change.action!=="assign") {
       await client.query(`UPDATE ${requestTable} SET updated_at=now() WHERE id=$1`,[id]);

@@ -40,6 +40,8 @@ test("Connect public discovery and separate applicant and staff workspaces",asyn
     const save=(changes:object)=>staffContext.request.post("/api/admin/connect/opportunity",{headers,data:{...event,...changes}});
     expect((await save({})).status()).toBe(403);
     await db.query("UPDATE palonex_private.admin_staff SET connect_role='manager' WHERE user_id=$1",[staff]);
+    expect((await staffContext.request.post("/api/admin/internhub/search",{headers,data:{q:"",status:"",page:1}})).status()).toBe(403);
+    expect((await staffContext.request.post("/api/admin/enquiries",{headers,data:{}})).status()).toBe(403);
     expect((await save({})).status()).toBe(200);
     expect((await request.get(`/connect/opportunities/${slug}`)).status()).toBe(404);
     expect(await (await request.get("/sitemap.xml")).text()).not.toContain(slug);
@@ -82,6 +84,18 @@ test("Connect public discovery and separate applicant and staff workspaces",asyn
     await page.getByRole("button",{name:"Send response"}).click();
     await expect(page.getByText("My synthetic response")).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.goto("/account/notifications");
+    await expect(page.getByRole("heading",{name:"Notifications",exact:true})).toBeVisible();
+    const inbox = await page.request.get("/account/notifications");
+    expect(inbox.headers()["x-robots-tag"]).toContain("noindex");
+    await expect(page.getByText(/Connect · information · Unread/)).toBeVisible();
+    await expect(page.getByText("Private Connect fixture note")).toHaveCount(0);
+    const ownerUpdate = page.waitForResponse(result=>result.url().endsWith("/api/account/notifications"));
+    await page.getByRole("button",{name:"Mark as read"}).first().click();
+    expect((await ownerUpdate).headers()["x-request-id"]).toMatch(/^[a-f0-9-]{36}$/);
+    await expect(page.getByText(/Connect · meeting · Read/)).toBeVisible();
+    await page.getByRole("button",{name:"Mute Connect updates"}).click();
+    await expect(page.getByRole("button",{name:"Enable Connect updates"})).toBeVisible();
     const staffPage=await staffContext.newPage();
     await staffPage.goto(`/admin/connect/requests/${requestId}`);
     await expect(staffPage.getByText("Private Connect fixture note")).toBeVisible();
@@ -96,7 +110,7 @@ test("Connect public discovery and separate applicant and staff workspaces",asyn
     expect((await download()).status()).toBe(403);
     expect((await change({action:"note",body:"Denied"})).status()).toBe(403);
     expect((await page.request.post("/api/connect/withdraw",{headers,data:{id:requestId}})).status()).toBe(200);
-    await page.reload();
+    await page.goto(`/connect/requests/${requestId}`);
     await expect(page.getByText(/Status: withdrawn/)).toBeVisible();
     await expect(page.getByText("Fixture meeting details")).toHaveCount(0);
   } finally {

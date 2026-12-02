@@ -71,3 +71,9 @@ Connect tests create temporary applicant, staff, and opportunity fixtures.
 They verify draft privacy, applicant and staff access boundaries, updates,
 meetings, and the restricted aggregate CSV export. Connect communication is
 in-app, so these tests do not require an email provider or private storage.
+
+Core service tests use disposable PostgreSQL migrated through 009 and an
+in-memory private-object provider. The PDF byte fixtures are synthetic.
+The normal app runtime role can use the in-app inbox but has no permission
+to access the staff-access or private-document audit tables. Existing
+verification and recovery regressions continue to use mocked Resend.

@@ -13,16 +13,28 @@ export function json(body: object, status = 200, headers?: HeadersInit) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
 
-export function handleError(event: string, error: unknown) {
+export function handleError(event: string, error: unknown, context?: {requestId:string}) {
+  const headers = new Headers();
+  if (context) headers.set("X-Request-ID",context.requestId);
   if (error instanceof HttpError) {
     if (error.status === 429 || (error.status === 401 && (event === "admin.login_failed" || event === "identity.request_failed"))
       || error.status === 503) {
-      console.warn(JSON.stringify({ event, status: error.status }));
+      console.warn(JSON.stringify({ event, status: error.status, requestId:context?.requestId }));
     }
-    return json({ error: error.message }, error.status, error.retryAfter ? { "Retry-After": String(error.retryAfter) } : undefined);
+    if (error.retryAfter) headers.set("Retry-After",String(error.retryAfter));
+    return json({ error: error.message }, error.status, Object.fromEntries(headers));
   }
-  console.error(JSON.stringify({ event, outcome: "unavailable" }));
-  return json({ error: "Service temporarily unavailable. Please try again." }, 503);
+  console.error(JSON.stringify({ event, outcome: "unavailable", requestId:context?.requestId }));
+  return json({ error: "Service temporarily unavailable. Please try again." }, 503, Object.fromEntries(headers));
+}
+
+export function apiRequest(event: string) {
+  const requestId = crypto.randomUUID();
+  return {
+    json: (body: object,status = 200) => json(body,status,{"X-Request-ID":requestId}),
+    error: (error: unknown) => handleError(event,error,{requestId}),
+    requestId,
+  };
 }
 
 export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
