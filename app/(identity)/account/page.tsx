@@ -23,7 +23,7 @@ export default async function Account() {
         <IdentityForm mode="password" />
         <div className="identity-links"><AccountLogout /></div>
       </section>
-      <section className="card"><h2>Product memberships</h2><p>No product memberships yet. Use your verified account to apply for open internships.</p><Link className="text-link" href="/internhub/dashboard">Open InternHub</Link></section>
+      <section className="card"><h2>Product memberships</h2><p>No product memberships yet. Use your verified account to apply for open internships.</p><Link className="text-link" href="/internhub/dashboard">Open InternHub</Link><br/><Link className="text-link" href="/connect/dashboard">Open Connect</Link></section>
     </div>
   </div>;
 }

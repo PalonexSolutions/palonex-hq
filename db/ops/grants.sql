@@ -24,6 +24,16 @@ GRANT SELECT ON palonex_private.identity_role TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.identity_rate, palonex_private.identity_mail TO palonex_runtime;
 GRANT SELECT, INSERT ON palonex_private.identity_audit TO palonex_runtime;
 GRANT USAGE ON SEQUENCE palonex_private.identity_audit_id_seq TO palonex_runtime;
+GRANT SELECT ON palonex_private.connect_public_opportunity TO palonex_runtime;
+GRANT SELECT, INSERT, UPDATE ON palonex_private.connect_organization, palonex_private.connect_opportunity TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.connect_request, palonex_private.connect_meeting,
+  palonex_private.connect_note, palonex_private.connect_update, palonex_private.connect_audit TO palonex_runtime;
+GRANT UPDATE (organization, contact, opportunity, payload, status, reviewer_id, submitted_at, first_review_at, decision, updated_at)
+  ON palonex_private.connect_request TO palonex_runtime;
+GRANT UPDATE (cancelled_at) ON palonex_private.connect_meeting TO palonex_runtime;
+GRANT USAGE ON SEQUENCE palonex_private.connect_note_id_seq, palonex_private.connect_update_id_seq,
+  palonex_private.connect_audit_id_seq TO palonex_runtime;
+
 GRANT SELECT ON palonex_private.intern_open_opportunity TO palonex_runtime;
 GRANT SELECT, INSERT, UPDATE ON palonex_private.intern_profile, palonex_private.intern_opportunity TO palonex_runtime;
 GRANT SELECT ON palonex_private.intern_application TO palonex_runtime;

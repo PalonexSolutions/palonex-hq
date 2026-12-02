@@ -1,3 +1,4 @@
+import { roles as connectRoles } from "../features/connect/schema.ts";
 import { roles as recruitmentRoles } from "../features/internhub/schema.ts";
 import { operationsRoles } from "../features/admin/schema.ts";
 import { disableAdmin, provisionAdmin } from "../lib/server/admin-auth.ts";
@@ -9,18 +10,19 @@ import { operatorDatabase } from "../lib/server/database.ts";
 const [command, email, name] = process.argv.slice(2);
 const pool = operatorDatabase();
 try {
-  if (!email || (command !== "create" && command !== "disable" && command !== "publishing-role" && command !== "operations-role" && command !== "product-role" && command !== "recruitment-role" && command !== "product-approve-url" && command !== "product-revoke-url")) {
+  if (!email || (command !== "create" && command !== "disable" && command !== "publishing-role" && command !== "operations-role" && command !== "product-role" && command !== "recruitment-role" && command !== "connect-role" && command !== "product-approve-url" && command !== "product-revoke-url")) {
     throw new Error("Use a documented staff or product destination command.");
   }
   if (command === "product-approve-url" || command === "product-revoke-url") {
     await updateDestination(pool, "database-operator", productSlug.parse(email), destinationURL.parse(name), command === "product-approve-url");
     console.log("Product destination approval updated.");
-  } else if (command === "publishing-role" || command === "operations-role" || command === "product-role" || command === "recruitment-role") {
+  } else if (command === "publishing-role" || command === "operations-role" || command === "product-role" || command === "recruitment-role" || command === "connect-role") {
     const roleOptions = {
       "publishing-role": { roles: publishingRoles, column: "publishing_role" },
       "operations-role": { roles: operationsRoles, column: "operations_role" },
       "product-role": { roles: productRoles, column: "product_role" },
       "recruitment-role": { roles: recruitmentRoles, column: "recruitment_role" },
+      "connect-role": { roles: connectRoles, column: "connect_role" },
     };
     const { roles, column } = roleOptions[command];
     if (name !== "none" && !roles.some(role => role === name)) throw new Error("Invalid staff role.");

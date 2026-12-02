@@ -210,8 +210,7 @@ test("planned platform pages lead to the existing enquiry form with an editable 
     await page.locator("#ecosystem").getByRole("link", { name: new RegExp(`^${name}`) }).click();
     await expect(page).toHaveURL(path);
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    if (path === "/connect") await expect(page.getByText("Planned PaLoNex platform")).toBeVisible();
-    else await expect(page.getByRole("link", { name: "Browse opportunities" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Browse opportunities" })).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://palonexsolutions.in${path}`);
     await page.getByRole("link", { name: `Contact us about ${name}` }).click();
     await expect(page).toHaveURL(`/contact?category=${category}`);

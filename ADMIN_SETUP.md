@@ -244,3 +244,51 @@ Reports are manager-only. They group retained applications by their submission d
 over an inclusive UTC period, with current application statuses and interview
 records. Catalog statuses are current and independent of the period. Reports do
 not export candidate information.
+
+## Connect collaboration
+
+Apply pending migrations in order through `008_connect.sql` with the direct
+operator database connection. This includes 004–007 if they are still pending.
+Migration 008 introduces Connect tables and a published-opportunity view, with
+zero seeded opportunities, organizations, proposals, or staff permissions.
+
+```sh
+npm run db:migrate
+psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f db/ops/grants.sql
+npm run admin:staff -- connect-role viewer@example.test viewer
+npm run admin:staff -- connect-role reviewer@example.test reviewer
+npm run admin:staff -- connect-role lead@example.test manager
+npm run admin:staff -- connect-role viewer@example.test none
+```
+
+Viewers can read submitted proposals. Reviewers can move requests through
+review and discussion, and write private notes, applicant-visible updates,
+and requests for information. Managers also own assignment, final decisions,
+meeting schedules, public opportunities, reports, and aggregate exports.
+Assignment records responsibility. Roles apply across Connect and are independent
+of other staff permissions. Verified applicants can access only their own records.
+
+A draft is private and retries use its existing ID. Submission captures the
+verified contact and opted-in organization snapshot. The first successful
+submission changes the status and records one event. Withdrawal preserves the
+record and cancels its active meeting. Later status changes and new schedule
+records are stored alongside an append-only activity log. Applicant updates,
+private notes and audit entries have separate tables. The runtime role cannot
+edit or delete those histories. Enter meeting times in UTC and choose the
+applicant's display zone. Rescheduling retains the previous schedule in staff
+history. Staff can record meeting outcomes in private notes.
+
+Reports use an inclusive UTC window by submission date. Review turnaround is
+the mean elapsed time from submission to the first staff status change among
+requests with such a change. Open pipeline counts submitted, under-review and
+discussion requests. Acceptance and decline remain counted after closure.
+Exports include aggregate labels and values only and escape spreadsheet formulas.
+
+There is no private storage integration, and Connect accepts no file uploads or
+document downloads. Supporting HTTPS links are unverified text and are never
+fetched by the service. Communication is in-app. A future email integration
+should consume committed event IDs using stable idempotency keys and a reviewed
+encrypted outbox contract. Existing identity mail and enquiry delivery are unchanged.
+Set a Connect retention policy and verified data-request
+process before publishing real opportunities. Account deletion cascades to
+owned Connect records. There is no automatic Connect purge.

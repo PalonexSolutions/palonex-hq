@@ -1,0 +1,14 @@
+.connect-workspace { padding-top: 1.5rem; overflow-wrap: anywhere; }
+.connect-workspace h1 { font-size: clamp(2rem, 5vw, 3.8rem); }
+.connect-workspace h2 { font-size: clamp(1.2rem, 3vw, 1.7rem); }
+.connect-workspace .admin-actions { display: flex; gap: .8rem 1.2rem; flex-wrap: wrap; margin-block: 1rem; }
+.connect-workspace .admin-section { margin-block: 1rem; }
+.connect-workspace .admin-form { display:grid; gap:.8rem; margin-block:1rem; max-width:46rem; min-width:0; }
+.connect-workspace label { display:grid; gap:.35rem; }
+.connect-workspace :is(input,select,textarea) { width:100%; min-width:0; padding:.6rem; border:1px solid var(--border); border-radius:var(--radius-control); background:var(--background); color:var(--text); }
+.connect-workspace .connect-check { display:flex; align-items:start; gap:.6rem; }
+.connect-workspace .connect-check input { width:1.15rem; min-height:1.15rem; accent-color:var(--accent); }
+.connect-workspace .admin-form .button { justify-self:start; }
+.connect-workspace li { padding-block:.65rem; }
+.connect-workspace nav a { text-decoration:underline; text-underline-offset:.2em; }
+.connect-text { white-space:pre-wrap; max-width:72ch; }

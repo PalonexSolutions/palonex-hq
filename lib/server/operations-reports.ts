@@ -49,6 +49,10 @@ export function reportCSV(period: ReportPeriod, report: Awaited<ReturnType<typeo
     ...report.statuses.map(item => ["Status", item.label, item.total]),
     ...report.categories.map(item => ["Type", item.label, item.total]),
   ];
+  return encodeReportCSV(rows);
+}
+
+export function encodeReportCSV(rows: (string | number)[][]) {
   return rows.map(row => row.map(value => {
     const raw = String(value);
     const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(raw) ? "'" + raw : raw;

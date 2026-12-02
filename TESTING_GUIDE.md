@@ -65,3 +65,9 @@ tests create synthetic candidate and staff accounts and a temporary opportunity.
 Use the backend environment with separate public and staff auth secrets and keep
 mail workers disabled. The registration endpoint regression suite continues to
 exercise delivery against mocked Resend on a separate local fixture.
+
+The full browser suite now uses a disposable database migrated through 008.
+Connect tests create temporary applicant, staff, and opportunity fixtures.
+They verify draft privacy, applicant and staff access boundaries, updates,
+meetings, and the restricted aggregate CSV export. Connect communication is
+in-app, so these tests do not require an email provider or private storage.

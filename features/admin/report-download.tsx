@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 
-export function ReportDownload({ period }: { period: { start: string; end: string } }) {
+export function ReportDownload({ period, endpoint="/api/admin/reports", filename="palonex-operations.csv" }: {
+  period: { start: string; end: string }; endpoint?: string; filename?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function download() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/reports", {
+      const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(period),
       });
       if (!response.ok) {
@@ -20,7 +22,7 @@ export function ReportDownload({ period }: { period: { start: string; end: strin
       try {
         const link = document.createElement("a");
         link.href = url;
-        link.download = "palonex-operations.csv";
+        link.download = filename;
         link.click();
       } finally { URL.revokeObjectURL(url); }
     } catch (error) {

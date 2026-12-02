@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { hashPassword } from "better-auth/crypto";
+import pg from "pg";
+
+const url=process.env.TEST_DATABASE_URL;
+const origin="http://127.0.0.1:3100";
+const headers={Origin:origin};
+test.skip(!url||!process.env.PUBLIC_AUTH_SECRET||!process.env.BETTER_AUTH_SECRET,"Requires local PostgreSQL and account configuration.");
+
+test("Connect public discovery and separate applicant and staff workspaces",async({browser,page,request},info)=>{
+  test.setTimeout(60_000);
+  if (!url||!["localhost","127.0.0.1"].includes(new URL(url).hostname)) throw new Error("Use local PostgreSQL.");
+  const db=new pg.Client({connectionString:url});
+  const applicant=randomUUID(),staff=randomUUID(),id=randomUUID(),password=randomUUID(),slug=`connect-${id}`;
+  const title=`Collaboration fixture ${id}`;
+  const email=`${applicant}@example.test`,staffEmail=`${staff}@example.test`;
+  const staffContext=await browser.newContext({baseURL:origin});
+  const event={slug,title,kind:"technology partnership",description:"Synthetic opportunity",eligibility:"Synthetic eligibility",status:"draft",from:null};
+  await db.connect();
+  try {
+    await page.goto("/connect");
+    await expect(page.getByRole("link",{name:"Start a proposal"})).toBeVisible();
+    await page.goto("/connect/opportunities?q=absent-fixture-match");
+    await expect(page.getByText("No published opportunities match these filters.")).toBeVisible();
+    await page.goto("/connect/dashboard");
+    await expect(page).toHaveURL("/login");
+    expect((await request.post("/api/connect/submit",{headers,data:{id,consent:true}})).status()).toBe(401);
+    const hash=await hashPassword(password);
+    await db.query(`INSERT INTO palonex_private.identity_user(id,name,email,"emailVerified","createdAt","updatedAt","consentVersion","consentedAt")
+      VALUES($1,'Fixture applicant',$2,true,now(),now(),'fixture',now())`,[applicant,email]);
+    await db.query(`INSERT INTO palonex_private.identity_account(id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES($1,$2,'credential',$2,$3,now(),now())`,[randomUUID(),applicant,hash]);
+    await db.query(`INSERT INTO palonex_private.admin_user(id,name,email,"emailVerified","createdAt","updatedAt")
+      VALUES($1,'Fixture manager',$2,true,now(),now())`,[staff,staffEmail]);
+    await db.query(`INSERT INTO palonex_private.admin_account(id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES($1,$2,'credential',$2,$3,now(),now())`,[randomUUID(),staff,hash]);
+    await db.query("INSERT INTO palonex_private.admin_staff(user_id) VALUES($1)",[staff]);
+    expect((await staffContext.request.post("/api/admin/session",{headers,data:{email:staffEmail,password}})).status()).toBe(200);
+    const save=(changes:object)=>staffContext.request.post("/api/admin/connect/opportunity",{headers,data:{...event,...changes}});
+    expect((await save({})).status()).toBe(403);
+    await db.query("UPDATE palonex_private.admin_staff SET connect_role='manager' WHERE user_id=$1",[staff]);
+    expect((await save({})).status()).toBe(200);
+    expect((await request.get(`/connect/opportunities/${slug}`)).status()).toBe(404);
+    expect(await (await request.get("/sitemap.xml")).text()).not.toContain(slug);
+    expect((await save({status:"published",from:"draft"})).status()).toBe(200);
+    expect(await (await request.get("/sitemap.xml")).text()).toContain(slug);
+    expect((await page.request.post("/api/identity/login",{headers,data:{email,password}})).status()).toBe(200);
+    expect((await page.request.post("/api/admin/connect/review",{headers,data:{id,change:{action:"note",body:"Denied"}}})).status()).toBe(401);
+    await page.emulateMedia({colorScheme:info.project.name==="mobile"?"light":"dark"});
+    await page.goto("/connect/opportunities");
+    await page.getByLabel("Search opportunities").fill(id);
+    await page.getByRole("combobox",{name:"Collaboration type"}).selectOption("technology partnership");
+    await page.getByRole("button",{name:"Apply filters"}).click();
+    await page.getByRole("link",{name:title}).click();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href",`https://palonexsolutions.in/connect/opportunities/${slug}`);
+    await page.getByRole("link",{name:"Propose a collaboration"}).click();
+    await page.getByLabel("Proposal title").fill(title);
+    await page.getByLabel("Summary",{exact:true}).fill("Synthetic request summary");
+    await page.getByLabel("Detailed proposal").fill("<script>alert(1)</script>");
+    await page.getByLabel("Objectives",{exact:true}).fill("Synthetic request objective");
+    await page.getByRole("button",{name:"Save draft"}).click();
+    await expect(page).toHaveURL(/\/connect\/requests\/[0-9a-f-]+$/);
+    const requestId=new URL(page.url()).pathname.split("/").at(-1);
+    expect(await (await request.get("/sitemap.xml")).text()).not.toContain(requestId);
+    await page.getByRole("checkbox",{name:/Share my saved proposal/}).check();
+    await page.getByRole("button",{name:"Submit proposal"}).click();
+    await expect(page.getByText(/Status: submitted/)).toBeVisible();
+    const privatePage=await page.request.get(page.url());
+    expect(privatePage.headers()["x-robots-tag"]).toContain("noindex");
+    expect(privatePage.headers()["cache-control"]).toContain("no-store");
+    const change=(change:object)=>staffContext.request.post("/api/admin/connect/review",{headers,data:{id:requestId,change}});
+    expect((await change({action:"note",body:"Private Connect fixture note"})).status()).toBe(200);
+    expect((await change({action:"information_requested",body:"Please provide fixture information."})).status()).toBe(200);
+    const date=new Date(Date.now()+86_400_000).toISOString();
+    expect((await change({action:"meeting",at:date,zone:"Asia/Kolkata",kind:"phone",details:"Fixture meeting details"})).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText("Please provide fixture information.")).toBeVisible();
+    await expect(page.getByText("Fixture meeting details")).toBeVisible();
+    await expect(page.getByText("Private Connect fixture note")).toHaveCount(0);
+    await page.getByLabel("Requested information").fill("My synthetic response");
+    await page.getByRole("button",{name:"Send response"}).click();
+    await expect(page.getByText("My synthetic response")).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const staffPage=await staffContext.newPage();
+    await staffPage.goto(`/admin/connect/requests/${requestId}`);
+    await expect(staffPage.getByText("Private Connect fixture note")).toBeVisible();
+    await expect(staffPage.getByText("<script>alert(1)</script>",{exact:true})).toBeVisible();
+    await expect(staffPage.locator(".connect-text script")).toHaveCount(0);
+    const day=new Date().toISOString().slice(0,10);
+    const download=()=>staffContext.request.post("/api/admin/connect/export",{headers,data:{start:day,end:day}});
+    const csv=await download();
+    expect(csv.status()).toBe(200);
+    expect(await csv.text()).not.toContain(email);
+    await db.query("UPDATE palonex_private.admin_staff SET connect_role='viewer' WHERE user_id=$1",[staff]);
+    expect((await download()).status()).toBe(403);
+    expect((await change({action:"note",body:"Denied"})).status()).toBe(403);
+    expect((await page.request.post("/api/connect/withdraw",{headers,data:{id:requestId}})).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText(/Status: withdrawn/)).toBeVisible();
+    await expect(page.getByText("Fixture meeting details")).toHaveCount(0);
+  } finally {
+    await staffContext.close();
+    await db.query("DELETE FROM palonex_private.identity_user WHERE id=$1",[applicant]);
+    await db.query("DELETE FROM palonex_private.connect_audit WHERE opportunity=$1",[slug]);
+    await db.query("DELETE FROM palonex_private.connect_opportunity WHERE slug=$1",[slug]);
+    await db.query("DELETE FROM palonex_private.admin_user WHERE id=$1",[staff]);
+    await db.end();
+  }
+});

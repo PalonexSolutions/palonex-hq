@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -12,6 +13,12 @@ export const privatePageMetadata = (title: string, description?: string): Metada
 export async function publicAccount() {
   return currentIdentity(new Headers(await headers()));
 }
+
+export const verifiedAccountPage = cache(async () => {
+  const user = await publicAccount();
+  if (!user) redirect("/login");
+  return user;
+});
 
 export async function redirectSignedIn() {
   if (await publicAccount()) redirect("/account");
