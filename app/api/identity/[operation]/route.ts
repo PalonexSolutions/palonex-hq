@@ -5,6 +5,7 @@ import { getDatabase, transaction } from "@/lib/server/database";
 import { currentIdentity, identityAuth, identityAuthInTransaction, limitIdentity, requireIdentity } from "@/lib/server/identity-auth";
 import { registerIdentity } from "@/lib/server/register-identity";
 import { consumeIdentityLink, lockResetTarget } from "@/lib/server/identity-mail";
+import { recoverSuspendedAccount } from "@/lib/server/account-lifecycle";
 import { confirmEmailChange, requestEmailChange } from "@/lib/server/account-email";
 import { cancelPendingEmailChange, recordAccountSecurity } from "@/lib/server/account-security";
 import { apiRequest, handleError, HttpError, json, readJson } from "@/lib/server/http";
@@ -117,6 +118,14 @@ export async function POST(request: Request, { params }: Props) {
           await recordAccountSecurity(client, { target, actor: target, actorType: "public",
             action: "complete_password_reset", outcome: "succeeded", requestId: response.requestId });
         });
+        return response.json({ ok: true });
+      } catch (error) { return response.error(error); }
+    }
+    if (operation === "recover-account") {
+      const response = apiRequest("identity.recovery_failed");
+      try {
+        const { link, password } = parse(forms.recover, payload);
+        await recoverSuspendedAccount(request, link, password, response.requestId);
         return response.json({ ok: true });
       } catch (error) { return response.error(error); }
     }

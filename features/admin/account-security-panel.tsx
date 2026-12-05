@@ -2,11 +2,13 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { lifecycleLabels, type LifecycleAction } from "./account-lifecycle";
 import { adminRequest } from "./client";
 import { accountSecurityReasons } from "./account-security";
 
-export type AccountAction = "revoke_sessions" | "require_password_reset" | "send_password_reset" | "resend_verification" | "verify_email";
+export type AccountAction = "revoke_sessions" | "require_password_reset" | "send_password_reset" | "resend_verification" | "verify_email" | LifecycleAction;
 const labels: Record<AccountAction, string> = {
+  ...lifecycleLabels,
   revoke_sessions: "Revoke public sessions",
   require_password_reset: "Require password reset",
   send_password_reset: "Send password reset email",
@@ -15,7 +17,7 @@ const labels: Record<AccountAction, string> = {
 
 };
 
-export function AccountSecurityPanel({ id, actions }: { id: string; actions: AccountAction[] }) {
+export function AccountSecurityPanel({ id, actions, version }: { id: string; actions: AccountAction[]; version?: number }) {
   const router = useRouter();
   const [action, setAction] = useState<AccountAction>();
   const [pending, setPending] = useState(false);
@@ -37,9 +39,10 @@ export function AccountSecurityPanel({ id, actions }: { id: string; actions: Acc
     try {
       await adminRequest("/api/admin/accounts", "POST", { action: "reauthenticate", password: entered });
       const { affectedSessions } = await adminRequest<{ affectedSessions: number }>("/api/admin/accounts", "POST", {
-        action, id, reason: data.get("reason"),
+        action, id, reason: data.get("reason"), ...(version === undefined ? {} : { version }),
       });
-      setNotice(action === "verify_email" ? "Email verified." : action === "resend_verification" || action === "send_password_reset"
+      setNotice(version !== undefined ? action === "recover" ? "Recovery authorized and notice queued." : "Account lifecycle updated."
+        : action === "verify_email" ? "Email verified." : action === "resend_verification" || action === "send_password_reset"
         ? "Email queued." : `${action === "require_password_reset" ? "Password reset required. " : ""}Sessions revoked: ${affectedSessions}.`);
       setAction(undefined);
       router.refresh();
@@ -59,7 +62,11 @@ export function AccountSecurityPanel({ id, actions }: { id: string; actions: Acc
     {action && <form key={action} className="admin-form" onSubmit={submit}>
       <fieldset className="product-detail-fields" disabled={pending}>
         <legend>Confirm: {labels[action]}</legend>
-        <p>{action === "require_password_reset"
+        <p>{version !== undefined ? action === "recover" ? "The account holder must prove mailbox access and enter their current password."
+          : action === "soft_delete" ? "Access and pending links will be revoked. Product records and audit history will be retained."
+            : action === "suspend" ? "Access, sessions, and pending links will be revoked."
+              : "Existing email verification and password-reset requirements still apply."
+          : action === "require_password_reset"
           ? "The account holder will be signed out and must request a reset link to sign in again."
           : action === "revoke_sessions" ? "The account holder will be signed out on all devices."
             : action === "verify_email" ? "Independently verify ownership of the current mailbox before confirming."
@@ -71,7 +78,7 @@ export function AccountSecurityPanel({ id, actions }: { id: string; actions: Acc
         </select></label>
         <label>Current staff password<input ref={password} type="password" autoComplete="current-password" required maxLength={128} /></label>
         <div className="admin-actions">
-          <button className="button" type="submit">Confirm {action === "revoke_sessions" ? "revocation" : action === "require_password_reset" ? "reset requirement" : "email action"}</button>
+          <button className="button" type="submit">Confirm {version !== undefined ? "lifecycle action" : action === "revoke_sessions" ? "revocation" : action === "require_password_reset" ? "reset requirement" : "email action"}</button>
           <button className="button" type="button" onClick={() => setAction(undefined)}>Cancel</button>
         </div>
       </fieldset>

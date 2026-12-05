@@ -25,10 +25,10 @@ export async function GET() {
           WHERE attrelid=to_regclass('palonex_private.admin_staff')
             AND attname='account_role' AND NOT attisdropped
         ) AND (
-          SELECT count(*)=8 FROM pg_attribute
+          SELECT count(*)=12 FROM pg_attribute
           WHERE NOT attisdropped AND (
-            (attrelid=to_regclass('palonex_private.identity_user') AND attname IN ('reset_required','reset_generation','email_version'))
-            OR (attrelid=to_regclass('palonex_private.identity_mail') AND attname IN ('reset_generation','email_version','request_id','terminal_at'))
+            (attrelid=to_regclass('palonex_private.identity_user') AND attname IN ('reset_required','reset_generation','email_version','lifecycle_version','deleted_at','deleted_by'))
+            OR (attrelid=to_regclass('palonex_private.identity_mail') AND attname IN ('reset_generation','email_version','request_id','terminal_at','lifecycle_version'))
             OR (attrelid=to_regclass('palonex_private.admin_session') AND attname='reauthenticated_at')
           )
         ) AS ready

@@ -33,7 +33,7 @@ export async function accountEmailStatus(id: string) {
         AND m.reset_generation=u.reset_generation AND m.expires_at>clock_timestamp()) AS pending,
       (SELECT max(m.expires_at-interval '1 hour') FROM palonex_private.identity_mail m
         WHERE m.user_id=u.id AND m.kind='verify' AND m.email_version=u.email_version) AS "lastVerificationRequest"
-    FROM palonex_private.identity_user u WHERE u.id=$1`, [id]);
+    FROM palonex_private.identity_user u WHERE u.id=$1 AND u.status<>'soft_deleted'`, [id]);
   if (!row) throw new HttpError(404, "Public account unavailable.");
   return row;
 }

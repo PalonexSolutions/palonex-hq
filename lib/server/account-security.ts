@@ -1,4 +1,5 @@
 import "server-only";
+import type { LifecycleAction } from "../../features/admin/account-lifecycle.ts";
 import type { PoolClient } from "pg";
 import type { AccountSecurityReason } from "../../features/admin/account-security.ts";
 import { getDatabase, transaction } from "./database.ts";
@@ -14,7 +15,10 @@ type SecurityEvent = {
   actorType: "staff" | "public" | "system";
   action: SecurityAction | "complete_password_reset" | "send_password_reset" | "resend_verification" | "verify_email"
     | "email_change_requested" | "email_change_superseded" | "email_change_expired" | "email_change_completed"
-    | "old_address_notice_queued" | "email_delivery_failed" | "email_delivery_cancelled";
+    | "old_address_notice_queued" | "email_delivery_failed" | "email_delivery_cancelled"
+    | LifecycleAction | "suspend_initiated" | "reactivate_initiated" | "soft_delete_initiated"
+    | "recover_completed" | "recover_denied" | "lifecycle_links_invalidated"
+    | "lifecycle_notice_queued" | "lifecycle_notice_cancelled" | "lifecycle_notice_failed";
   requestId: string;
   outcome: "succeeded" | "denied";
   reason?: AccountSecurityReason;
@@ -46,12 +50,12 @@ function unavailable() {
 
 export async function accountSecurityStatus(id: string) {
   const { rows: [row] } = await getDatabase().query<{ resetRequired: boolean }>(
-    'SELECT reset_required AS "resetRequired" FROM palonex_private.identity_user WHERE id=$1', [id]);
+    `SELECT reset_required AS "resetRequired" FROM palonex_private.identity_user WHERE id=$1 AND status<>'soft_deleted'`, [id]);
   if (!row) throw unavailable();
   return row;
 }
 
-export async function accountSecurityAudit(id: string, domain: "security" | "email" = "security") {
+export async function accountSecurityAudit(id: string, domain: "security" | "email" | "lifecycle" = "security") {
   const { rows } = await getDatabase().query<{
     id: string; actorId: string; actorType: "staff" | "public" | "system"; actorName: string | null;
     action: SecurityEvent["action"]; outcome: SecurityEvent["outcome"]; reason: AccountSecurityReason | null;
@@ -62,8 +66,13 @@ export async function accountSecurityAudit(id: string, domain: "security" | "ema
            a.created_at AS "createdAt", a.request_id AS "requestId"
     FROM palonex_private.account_security_audit a
     LEFT JOIN palonex_private.admin_user u ON a.actor_type='staff' AND u.id=a.actor_id
-    WHERE a.target_id=$1 AND (a.action IN ('revoke_sessions','require_password_reset','complete_password_reset'))=$2
-    ORDER BY a.created_at DESC, a.id DESC LIMIT 20`, [id, domain === "security"]);
+    WHERE a.target_id=$1 AND CASE
+      WHEN a.action IN ('revoke_sessions','require_password_reset','complete_password_reset') THEN 'security'
+      WHEN a.action IN ('suspend','reactivate','soft_delete','recover','suspend_initiated','reactivate_initiated',
+        'soft_delete_initiated','recover_completed','recover_denied','lifecycle_links_invalidated',
+        'lifecycle_notice_queued','lifecycle_notice_cancelled','lifecycle_notice_failed') THEN 'lifecycle'
+      ELSE 'email' END=$2
+    ORDER BY a.created_at DESC, a.id DESC LIMIT 20`, [id, domain]);
   return rows;
 }
 
@@ -82,7 +91,7 @@ export async function reauthenticateStaff(request: Request, actor: Staff, passwo
 }
 
 export async function accountActionStaff(client: PoolClient, actor: Staff,
-  action: SecurityAction | "send_password_reset" | "resend_verification" | "verify_email") {
+  action: SecurityAction | LifecycleAction | "send_password_reset" | "resend_verification" | "verify_email") {
   const { rows: [staff] } = await client.query<{ role: string | null; fresh: boolean }>(`
     SELECT a.account_role AS role, COALESCE(s.reauthenticated_at >
       clock_timestamp()-interval '5 minutes' AND s.reauthenticated_at <= clock_timestamp(), false) AS fresh
@@ -96,7 +105,7 @@ export async function accountActionStaff(client: PoolClient, actor: Staff,
 export async function changeAccountSecurity(actor: Staff, target: string, action: SecurityAction, reason: AccountSecurityReason, requestId: string) {
   const result = await transaction(async client => {
     const { rowCount } = await client.query(
-      "SELECT 1 FROM palonex_private.identity_user WHERE id=$1 FOR UPDATE", [target]);
+      "SELECT 1 FROM palonex_private.identity_user WHERE id=$1 AND status<>'soft_deleted' FOR UPDATE", [target]);
     const staff = await accountActionStaff(client, actor, action);
     if (!rowCount) throw unavailable();
     const event = { target, actor: actor.id, actorType: "staff", action, requestId } as const;

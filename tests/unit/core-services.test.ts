@@ -31,7 +31,7 @@ test("API correlation uses a generated ID and preserves the response shape",asyn
 
 test("staff capability matrix grants only the listed operations", () => {
   const expected = {
-    accounts: { manager: ["read","manage"], security: ["read","manage","security_read","revoke_sessions","require_password_reset","audit_read"], email: ["read","email_read","send_password_reset","resend_verification","verify_email"] },
+    accounts: { manager: ["read","manage"], security: ["read","manage","security_read","revoke_sessions","require_password_reset","audit_read"], email: ["read","email_read","send_password_reset","resend_verification","verify_email"], lifecycle: ["read","read_lifecycle","retention_read","suspend","reactivate","soft_delete","recover"] },
     operations: { agent: ["read","edit"], manager: ["read","edit","manage","report"] },
     insights: { writer: ["read","edit"], editor: ["read","edit","publish"], administrator: ["read","edit","publish","manage"] },
     products: { editor: ["read","edit"], publisher: ["read","edit","publish","manage"] },
@@ -42,7 +42,7 @@ test("staff capability matrix grants only the listed operations", () => {
   for (const area of Object.keys(expected) as (keyof typeof expected)[]) {
     const scoped: Readonly<Record<string, readonly string[]>> = expected[area];
     for (const role of [null,...roles]) {
-      for (const action of ["read","edit","manage","report","publish","documents","security_read","revoke_sessions","require_password_reset","audit_read","email_read","send_password_reset","resend_verification","verify_email"] as const) {
+      for (const action of ["read","edit","manage","report","publish","documents","security_read","revoke_sessions","require_password_reset","audit_read","email_read","send_password_reset","resend_verification","verify_email","read_lifecycle","retention_read","suspend","reactivate","soft_delete","recover"] as const) {
         assert.equal(capabilityAllowed(area,role,action),Boolean(role && scoped[role]?.includes(action)),`${area}/${role}/${action}`);
       }
     }

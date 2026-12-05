@@ -4,7 +4,8 @@ import { after, test } from "node:test";
 import { consentVersion } from "../../features/identity/schema.ts";
 import { getDatabase, transaction } from "../../lib/server/database.ts";
 import { currentIdentity, identityAuth, identityAuthInTransaction, limitIdentity, requireIdentity } from "../../lib/server/identity-auth.ts";
-import { changeIdentityStatus, identityListing } from "../../lib/server/identity-admin.ts";
+import { manageLifecycle } from "../../lib/server/account-lifecycle.ts";
+import { identityListing } from "../../lib/server/identity-admin.ts";
 import { consumeIdentityLink, deliverIdentityMail, enqueueIdentityEmail, lockResetTarget } from "../../lib/server/identity-mail.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -17,8 +18,12 @@ const email = `${randomUUID()}@example.test`;
 const password = `First-passphrase-${randomUUID()}`;
 const nextPassword = `Reset-passphrase-${randomUUID()}`;
 const actor = randomUUID();
+const staffSession = randomUUID();
 after(async () => {
-  try { await db.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [email]); }
+  try {
+    await db.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [email]);
+    await db.query("DELETE FROM palonex_private.admin_user WHERE id=$1", [actor]);
+  }
   finally { await db.end(); }
 });
 
@@ -88,10 +93,34 @@ test("verified identity, durable email, single-use links, recovery and audited s
   await db.query("UPDATE palonex_private.identity_mail SET expires_at=now()-interval '1 second' WHERE user_id=$1 AND consumed_at IS NULL", [id]);
   await assert.rejects(consumeReset(new URL(emailed).hash.slice(1)), { status: 400 });
 
-  await changeIdentityStatus(actor, id, "active", "suspended");
+  await db.query(`INSERT INTO palonex_private.admin_user (id,name,email,"emailVerified","createdAt","updatedAt")
+    VALUES ($1,'Lifecycle Fixture',$2,true,now(),now())`, [actor, `${actor}@example.test`]);
+  await db.query("INSERT INTO palonex_private.admin_staff (user_id,account_role) VALUES ($1,'lifecycle')", [actor]);
+  await db.query(`INSERT INTO palonex_private.admin_session (id,token,"userId","createdAt","updatedAt","expiresAt",reauthenticated_at)
+    VALUES ($1,$2,$3,now(),now(),now()+interval '1 hour',now())`, [staffSession, randomUUID(), actor]);
+  const staff = { id: actor, name: "Lifecycle Fixture", sessionId: staffSession };
+  const request = new Request(process.env.APP_ORIGIN!);
+  await manageLifecycle(request, staff, id, "suspend", 0, "policy_requirement", randomUUID());
   assert.equal((await db.query('SELECT 1 FROM palonex_private.identity_session WHERE "userId"=$1', [id])).rowCount, 0);
   assert.equal((await identityListing(id, 1)).items[0].status, "suspended");
-  await changeIdentityStatus(actor, id, "suspended", "active");
+  const pending = await db.query<{ id: string }>(
+    "SELECT id FROM palonex_private.identity_mail WHERE user_id=$1 AND kind='lifecycle_suspended' AND consumed_at IS NULL", [id]);
+  await manageLifecycle(request, staff, id, "reactivate", 1, "policy_requirement", randomUUID());
+  assert.deepEqual(await deliverIdentityMail({ async send() { assert.fail("Obsolete suspension should not send."); } },
+    "sender@example.test", { jobId: pending.rows[0].id, kind: "lifecycle_suspended" }), { sent: 0, failed: 0 });
+  const lifecycleAttempts: { to: string; key: string }[] = [];
+  const lifecycleProvider = { async send(message: { to: string }, key: string) {
+    lifecycleAttempts.push({ to: message.to, key });
+    if (lifecycleAttempts.length === 1) throw new Error("Synthetic lifecycle delivery failure.");
+  } };
+  assert.deepEqual(await deliverIdentityMail(lifecycleProvider, "sender@example.test"), { sent: 0, failed: 1 });
+  assert.equal((await identityListing(id, 1)).items[0].status, "active");
+  await db.query("UPDATE palonex_private.identity_mail SET available_at=now() WHERE user_id=$1 AND kind='lifecycle_active'", [id]);
+  assert.deepEqual(await deliverIdentityMail(lifecycleProvider, "sender@example.test"), { sent: 1, failed: 0 });
+  assert.deepEqual(await deliverIdentityMail(lifecycleProvider, "sender@example.test"), { sent: 0, failed: 0 });
+  assert.equal(lifecycleAttempts.length, 2);
+  assert.deepEqual(lifecycleAttempts[1], lifecycleAttempts[0]);
+  assert.equal(lifecycleAttempts[0].to, email);
   assert.deepEqual((await db.query("SELECT previous_status,new_status FROM palonex_private.identity_audit WHERE user_id=$1 ORDER BY id", [id])).rows,
     [{ previous_status: "active", new_status: "suspended" }, { previous_status: "suspended", new_status: "active" }]);
 });

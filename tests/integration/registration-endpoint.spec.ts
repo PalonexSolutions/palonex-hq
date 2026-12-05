@@ -315,7 +315,7 @@ test("reset generation and credentials, link, sessions and audit commit or roll 
         async function queue(operation: "login" | "revoke") {
           if (operation === "login") pendingLogin = login(newPassword);
           else pendingRevoke = action("revoke_sessions");
-          const signature = operation === "login" ? "WHERE email=$1 FOR UPDATE" : "WHERE id=$1 FOR UPDATE";
+          const signature = operation === "login" ? "WHERE email=$1 FOR UPDATE" : "WHERE id=$1 AND status<>'soft_deleted' FOR UPDATE";
           const deadline = Date.now() + 4000;
           while (Date.now() < deadline) {
             const { rowCount } = await owner.query(`SELECT 1 FROM pg_stat_activity
@@ -491,10 +491,10 @@ test("email staff controls and public address changes preserve recipients and ro
     const nextCompetitorEmail = `${randomUUID()}@example.test`;
     assert.equal((await requestChange(nextCompetitorEmail, otherCookie)).status, 202);
     const pendingDuringSuspension = await readLink(competingEmail, "change");
-    await owner.query("UPDATE palonex_private.admin_staff SET account_role='manager' WHERE user_id=$1", [staff]);
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1", [staff]);
     const [completion, suspended] = await Promise.all([
       finish(pendingDuringSuspension, otherCookie),
-      send("admin/accounts", { action: "status", id: competing, from: "active", to: "suspended" }, staffCookie),
+      send("admin/accounts", { action: "suspend", id: competing, version: 0, reason: "policy_requirement" }, staffCookie),
     ]);
     assert.equal(suspended.status, 200);
     const { rows: [afterSuspension] } = await owner.query("SELECT email,status FROM palonex_private.identity_user WHERE id=$1", [competing]);
@@ -504,6 +504,151 @@ test("email staff controls and public address changes preserve recipients and ro
     assert.equal((await account("email_status")).status, 401);
   } finally {
     await owner.query("DELETE FROM palonex_private.identity_user WHERE id=ANY($1::text[])", [[target, competing]]);
+    await owner.query("DELETE FROM palonex_private.admin_user WHERE id=$1", [staff]);
+  }
+});
+
+test("lifecycle transitions enforce permissions, invalidate credentials, recover safely and preserve dependencies", async () => {
+  const id = randomUUID(), staff = randomUUID(), password = randomUUID();
+  const email = `${id}@example.test`, staffEmail = `${staff}@example.test`;
+  const unverified = registration();
+  const send = (path: string, data: object, cookie?: string) => fetch(origin + "/api/" + path, {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(data), signal: AbortSignal.timeout(10_000),
+  });
+  const getCookie = (response: Response) => {
+    assert.equal(response.status, 200);
+    const cookie = response.headers.getSetCookie().find(value => value.includes("session_token="));
+    assert.ok(cookie);
+    return cookie.split(";")[0];
+  };
+  const login = () => post("login", { email, password });
+  const current = async () => (await owner.query(`SELECT status,lifecycle_version,"emailVerified",reset_required
+    FROM palonex_private.identity_user WHERE id=$1`, [id])).rows[0];
+  const link = async (kind: "reset" | "lifecycle_recovery" | "verify", recipient = email) => {
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      "--conditions=react-server", "tests/helpers/read-identity-test-link.ts", recipient, kind,
+    ], { env: { ...process.env, APP_ORIGIN: origin, PUBLIC_AUTH_SECRET: secret, TEST_DATABASE_URL: fixture.href } });
+    return new URL(stdout).hash.slice(1);
+  };
+  try {
+    const hash = await hashPassword(password);
+    await owner.query(`INSERT INTO palonex_private.identity_user
+      (id,name,email,"emailVerified","createdAt","updatedAt","consentVersion","consentedAt")
+      VALUES ($1,'Lifecycle User Fixture',$2,true,now(),now(),'test',now())`, [id, email]);
+    await owner.query(`INSERT INTO palonex_private.identity_account
+      (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES ($1,$2,'credential',$2,$3,now(),now())`, [randomUUID(), id, hash]);
+    await owner.query(`INSERT INTO palonex_private.admin_user (id,name,email,"emailVerified","createdAt","updatedAt")
+      VALUES ($1,'Lifecycle Staff Fixture',$2,true,now(),now())`, [staff, staffEmail]);
+    await owner.query(`INSERT INTO palonex_private.admin_account
+      (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES ($1,$2,'credential',$2,$3,now(),now())`, [randomUUID(), staff, hash]);
+    await owner.query("INSERT INTO palonex_private.admin_staff (user_id,account_role) VALUES ($1,'manager')", [staff]);
+    await owner.query("INSERT INTO palonex_private.intern_profile (candidate_id,education,institution,skills) VALUES ($1,'Fixture','Fixture','Fixture')", [id]);
+    await owner.query("INSERT INTO palonex_private.connect_request (id,owner_id,payload) VALUES ($1,$2,'{}')", [randomUUID(), id]);
+    await owner.query(`INSERT INTO palonex_private.private_document (id,object_key,owner_id,module,resource_id,size_bytes,sha256)
+      VALUES ($1,$2,$3,'internhub',$4,1,repeat('0',64))`, [randomUUID(), randomUUID(), id, randomUUID()]);
+    const staffCookie = getCookie(await send("admin/session", { email: staffEmail, password }));
+    const admin = (action: string, version?: number, cookie = staffCookie) => send("admin/accounts",
+      { action, id, ...(version === undefined ? {} : { version, reason: "policy_requirement" }) }, cookie);
+    const holderCookie = getCookie(await login());
+    assert.equal((await admin("suspend", 0, "")).status, 401);
+    assert.equal((await admin("suspend", 0, holderCookie)).status, 401);
+    assert.equal((await admin("suspend", 0)).status, 403);
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1", [staff]);
+    assert.equal((await admin("suspend", 0)).status, 403);
+    assert.equal((await send("admin/accounts", { action: "reauthenticate", password }, staffCookie)).status, 200);
+    assert.equal((await post("forgot", { email })).status, 202);
+    const staleReset = await link("reset");
+    await withoutInsert("identity_mail", async () => {
+      assert.equal((await admin("suspend", 0)).status, 503);
+      assert.equal((await current()).status, "active");
+    });
+    const [first, second, racingLogin, racingReset] = await Promise.all([
+      admin("suspend", 0), admin("suspend", 0), login(),
+      post("reset", { link: staleReset, password, confirmation: password }),
+    ]);
+    assert.deepEqual([first.status, second.status].sort(), [200, 409]);
+    assert.ok([200, 401].includes(racingLogin.status));
+    assert.ok([200, 400].includes(racingReset.status));
+    assert.equal((await owner.query('SELECT 1 FROM palonex_private.identity_session WHERE "userId"=$1', [id])).rowCount, 0);
+    assert.equal((await login()).status, 401);
+    assert.equal((await post("profile", { name: "Rejected fixture" }, holderCookie)).status, 401);
+    assert.equal((await post("reset", { link: staleReset, password, confirmation: password })).status, 400);
+    assert.equal((await admin("recover", 1)).status, 200);
+
+    const challenge = await link("lifecycle_recovery");
+    const recover = (provided: string, token = challenge) => post("recover-account", { link: token, password: provided });
+    assert.equal((await recover(randomUUID())).status, 400);
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=now()-interval '1 second'
+      WHERE kind='lifecycle_recovery' AND user_id=$1 AND consumed_at IS NULL`, [id]);
+    assert.equal((await recover(password)).status, 400);
+    assert.equal((await admin("recover", 1)).status, 200);
+    const fresh = await link("lifecycle_recovery");
+    await owner.query("UPDATE palonex_private.identity_user SET reset_required=true,reset_generation=reset_generation+1 WHERE id=$1", [id]);
+    assert.equal((await recover(password, fresh)).status, 400);
+    assert.equal((await admin("recover", 1)).status, 200);
+    const finalLink = await link("lifecycle_recovery");
+    assert.equal((await recover(password, finalLink)).status, 200);
+    assert.equal((await recover(password, finalLink)).status, 400);
+    assert.equal((await login()).status, 401);
+    assert.deepEqual(await current(), { status: "active", lifecycle_version: 2, emailVerified: true, reset_required: true });
+
+    assert.equal((await admin("suspend", 2)).status, 200);
+    const competing = await Promise.all([admin("reactivate", 3), admin("soft_delete", 3)]);
+    assert.deepEqual(competing.map(item => item.status).sort(), [200, 409]);
+    if ((await current()).status === "active") assert.equal((await admin("soft_delete", 4)).status, 200);
+    assert.equal((await current()).status, "soft_deleted");
+    assert.equal((await login()).status, 401);
+    assert.equal((await admin("reactivate", (await current()).lifecycle_version)).status, 409);
+    const retention = await admin("retention_status");
+    assert.equal(retention.status, 200);
+    assert.deepEqual(await retention.json(), {
+      softDeleted: true, internHub: true, connect: true, notifications: false,
+      purgeEligible: false, policyApproved: false, operatorDocumentReviewRequired: true,
+    });
+    const listed = await send("admin/accounts", { action: "list", search: id, page: 1 }, staffCookie);
+    assert.equal((await listed.json()).items[0].email, "");
+    assert.equal((await owner.query("SELECT 1 FROM palonex_private.private_document WHERE owner_id=$1", [id])).rowCount, 1);
+    const restricted = new pg.Client({ connectionString: runtime.href });
+    await restricted.connect();
+    try {
+      await assert.rejects(restricted.query("DELETE FROM palonex_private.identity_user WHERE id=$1", [id]), { code: "42501" });
+      await assert.rejects(restricted.query("SELECT 1 FROM palonex_private.private_document WHERE owner_id=$1", [id]), { code: "42501" });
+    } finally { await restricted.end(); }
+    const status = await admin("lifecycle_status");
+    assert.equal(status.status, 200);
+    const audit = await status.text();
+    for (const value of [password, challenge, finalLink, email, staffCookie, holderCookie]) {
+      assert.ok(!audit.includes(value) && !output.includes(value), "Lifecycle output must redact fixture secrets.");
+    }
+    assert.ok(audit.includes("soft_delete"));
+    const duplicate = { ...registration(), email };
+    assert.equal((await post("register", duplicate)).status, 202);
+    assert.equal((await owner.query("SELECT 1 FROM palonex_private.identity_user WHERE email=$1", [email])).rowCount, 1);
+    assert.equal((await post("register", unverified)).status, 202);
+    const { rows: [unverifiedUser] } = await owner.query<{ id: string }>(
+      "SELECT id FROM palonex_private.identity_user WHERE email=$1", [unverified.email]);
+    const verificationLink = await link("verify", unverified.email);
+    const updateUnverified = (action: string, version: number) => send("admin/accounts",
+      { action, id: unverifiedUser.id, version, reason: "policy_requirement" }, staffCookie);
+    const [suspended, verification] = await Promise.all([
+      updateUnverified("suspend", 0), post("verify", { link: verificationLink }),
+    ]);
+    assert.equal(suspended.status, 200);
+    assert.ok([200, 400].includes(verification.status));
+    assert.equal((await post("verify", { link: verificationLink })).status, 400);
+    assert.equal((await updateUnverified("reactivate", 1)).status, 200);
+    const { rows: [reactivated] } = await owner.query(
+      'SELECT status,"emailVerified" FROM palonex_private.identity_user WHERE id=$1', [unverifiedUser.id]);
+    assert.deepEqual(reactivated, { status: "active", emailVerified: verification.status === 200 });
+    await owner.query("UPDATE palonex_private.admin_staff SET enabled=false WHERE user_id=$1", [staff]);
+    assert.equal((await admin("lifecycle_status")).status, 401);
+  } finally {
+    await owner.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [unverified.email]);
+    await owner.query("DELETE FROM palonex_private.private_document WHERE owner_id=$1", [id]);
+    await owner.query("DELETE FROM palonex_private.identity_user WHERE id=$1", [id]);
     await owner.query("DELETE FROM palonex_private.admin_user WHERE id=$1", [staff]);
   }
 });

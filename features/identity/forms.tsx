@@ -27,10 +27,10 @@ export function PasswordField({ label = "Password", name = "password", current =
   </div>;
 }
 
-type FormMode = "register" | "login" | "forgot" | "resend" | "verify" | "reset" | "profile" | "password" | "email-change" | "confirm-email-change";
+type FormMode = "register" | "login" | "forgot" | "resend" | "verify" | "reset" | "profile" | "password" | "email-change" | "confirm-email-change" | "recover-account";
 const labels: Record<FormMode, string> = {
   register: "Create account", login: "Log in", forgot: "Request reset link", resend: "Request verification link",
-  verify: "Verify email", reset: "Reset password", profile: "Save profile", password: "Change password", "email-change": "Request email change", "confirm-email-change": "Confirm email change",
+  verify: "Verify email", reset: "Reset password", profile: "Save profile", password: "Change password", "email-change": "Request email change", "confirm-email-change": "Confirm email change", "recover-account": "Confirm account recovery",
 };
 const success: Partial<Record<FormMode, string>> = {
   register: "If this address can be registered or verified, a verification message has been queued. Check your inbox after delivery.",
@@ -38,6 +38,7 @@ const success: Partial<Record<FormMode, string>> = {
   resend: "If the address needs verification, a new verification message has been queued.",
   verify: "Your email is verified. You can now log in.",
   reset: "Password reset. Log in with your new password.",
+  "recover-account": "Account recovery completed. Sign in to continue.",
   "email-change": "If the address is available, a confirmation message has been queued.",
   "confirm-email-change": "Email changed. Log in with your new address.",
   profile: "Your profile has been updated.",
@@ -53,7 +54,7 @@ export function IdentityForm({ mode, name }: { mode: FormMode; name?: string }) 
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   const router = useRouter();
   const hasEmail = ["register", "login", "forgot", "resend", "email-change"].includes(mode);
-  const needsLink = mode === "reset" || mode === "verify" || mode === "confirm-email-change";
+  const needsLink = mode === "reset" || mode === "verify" || mode === "confirm-email-change" || mode === "recover-account";
   const hasNewPassword = ["register", "reset", "password"].includes(mode);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -76,7 +77,7 @@ export function IdentityForm({ mode, name }: { mode: FormMode; name?: string }) 
       await submitIdentity(mode, data);
       if (mode === "login") { window.location.replace("/account"); return; }
       if (needsLink) window.history.replaceState(null, "", window.location.pathname);
-      if (hasNewPassword || mode === "email-change") {
+      if (hasNewPassword || mode === "email-change" || mode === "recover-account") {
         for (const field of form.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"], input[autocomplete="current-password"]')) field.value = "";
       }
       if (mode === "reset" || mode === "confirm-email-change") window.dispatchEvent(new Event("palonex:identity-change"));
@@ -93,7 +94,7 @@ export function IdentityForm({ mode, name }: { mode: FormMode; name?: string }) 
       {(mode === "register" || mode === "profile") && <label>Full name <input name="name" autoComplete="name" minLength={2} maxLength={100} required defaultValue={name} /></label>}
       {hasEmail && <label>{mode === "email-change" ? "New email address" : "Email address"} <input name="email" type="email" autoComplete="email" maxLength={254} required /></label>}
       {mode === "login" && <PasswordField current />}
-      {mode === "email-change" && <PasswordField current name="password" label="Current account password" />}
+      {(mode === "email-change" || mode === "recover-account") && <PasswordField current name="password" label="Current account password" />}
       {mode === "password" && <PasswordField name="currentPassword" label="Current password" current />}
       {hasNewPassword && <><PasswordField feedback /><PasswordField name="confirmation" label="Confirm password" /></>}
       {mode === "register" && <>

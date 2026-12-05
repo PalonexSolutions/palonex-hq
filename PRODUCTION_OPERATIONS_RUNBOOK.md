@@ -165,3 +165,34 @@ or approve a user's address change.
 Delivery never substitutes a different mailbox. A provider handoff already in
 progress can still reach its original recipient. An invalidated or expired
 link remains unusable even if that message arrives.
+
+## Account lifecycle and retention
+
+Apply migration 013 and the updated grants together. Assign the `lifecycle`
+Accounts role only to authorized operators using the existing `account-role`
+command. Existing Accounts managers retain directory access. Suspension,
+reactivation, soft deletion, and suspended-account recovery authorization each
+require the corresponding lifecycle capability and fresh staff re-authentication.
+
+Active accounts may be suspended or soft deleted. Suspended accounts may be
+reactivated or soft deleted. Reactivation preserves verification and reset
+requirements. Suspended-account recovery requires staff authorization, a
+30-minute link to the verified mailbox, and the account password. Recovery
+issues no session. Soft-deleted accounts remain inaccessible and reserve
+their address. Only lifecycle staff can find them by exact ID, with personal
+details masked. Restore of a soft-deleted account requires a separate procedure.
+
+| Dependency | Hard-delete behavior | Retention review |
+|---|---|---|
+| Identity account, roles, sessions, and mail | Cascade | Preserve account and roles during soft deletion. Revoke sessions and scrub links at transition. Verification rows have a text subject and require explicit handling. |
+| InternHub profile, document, application, interview and audit | Direct and transitive cascade | Retain recruitment history and document metadata. Apply the independent recruitment policy after review. |
+| Connect organization, request, meeting, update, note and audit | Direct and transitive cascade | Retain operational and collaboration records. Apply the independent Connect policy after review. |
+| Notification preferences and inbox | Cascade | Retain history without account-holder access while inactive. |
+| Private documents | Owner FK restricts deletion. Objects and document audit are separate. | An operator must inspect metadata and reconcile storage and retention before authorizing a purge. |
+| Legacy identity audit and account security audit | Legacy cascades. Account security audit has independent identifiers. | Preserve both. Plan an authorized archive before any purge. |
+| Enquiries, Insights, and product administration | No public-account foreign key. Enquiries store contact details independently. Insights and product administration use staff actor IDs. | Retain under the applicable policy. Review contact-data requests separately from account deletion. |
+
+The lifecycle screen reports known product dependencies. Purge eligibility stays
+blocked until the owner approves retention, reviews application and storage
+dependencies, and establishes audit preservation. Runtime and maintenance roles
+have no account-delete privilege. No account purge is executable in this release.
