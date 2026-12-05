@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test",
     "test:unit": "node --conditions=react-server --test tests/unit/*.test.ts",
     "db:migrate": "node --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local db/migrate.ts",

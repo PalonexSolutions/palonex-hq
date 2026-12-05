@@ -6,6 +6,8 @@ import { getDatabase } from "./database.ts";
 export type Email = { from: string; to: string; subject: string; text: string; html: string };
 export type MailProvider = { send(email: Email, idempotencyKey: string): Promise<void> };
 
+export class PermanentMailFailure extends Error {}
+
 export function resendProvider(apiKey: string): MailProvider {
   return {
     async send(email, idempotencyKey) {
@@ -15,6 +17,9 @@ export function resendProvider(apiKey: string): MailProvider {
         body: JSON.stringify(email),
       });
       await response.body?.cancel();
+      if (response.status >= 400 && response.status < 500 && ![408, 409, 425, 429].includes(response.status)) {
+        throw new PermanentMailFailure("Email provider permanently rejected delivery.");
+      }
       if (!response.ok) throw new Error("Email provider rejected delivery.");
     },
   };

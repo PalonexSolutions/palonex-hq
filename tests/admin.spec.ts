@@ -152,12 +152,21 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
     const results = page.getByRole("region", { name: "Public account results" });
     await expect(results.getByText(`Account reference ${publicId}`)).toBeVisible();
     const publicRow = results.getByRole("listitem").filter({ hasText: publicId });
-    await publicRow.getByRole("button", { name: "Suspend", exact: true }).click();
-    await publicRow.getByRole("button", { name: "Confirm suspension" }).click();
-    await expect(page.getByText("Account suspended and sessions revoked.")).toBeVisible();
-    await publicRow.getByRole("button", { name: "Reactivate", exact: true }).click();
-    await publicRow.getByRole("button", { name: "Confirm reactivation" }).click();
-    await expect(page.getByText("Account reactivated.")).toBeVisible();
+    await publicRow.getByRole("link", { name: /View details/ }).click();
+    await expect(page).toHaveURL(`/admin/accounts/${publicId}`);
+    await expect(page.getByRole("heading", { name: "Public account details" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Account lifecycle" })).toHaveCount(0);
+    expect((await accountAPI({ action: "suspend", id: publicId, version: 0, reason: "policy_requirement" })).status()).toBe(403);
+    await db.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1",[actor]);
+    await page.reload();
+    const lifecycle = page.getByRole("region", { name: "Account lifecycle" });
+    for (const [label, status] of [["Suspend account", "suspended"], ["Reactivate account", "active"]]) {
+      await lifecycle.getByRole("button", { name: label, exact: true }).press("Enter");
+      await lifecycle.getByRole("combobox", { name: "Reason", exact: true }).selectOption("policy_requirement");
+      await lifecycle.getByLabel("Current staff password").fill(password);
+      await lifecycle.getByRole("button", { name: "Confirm lifecycle action" }).click();
+      await expect(lifecycle.getByText(`Status: ${status}`, { exact: true })).toBeVisible();
+    }
     expect((await db.query("SELECT count(*)::int AS count FROM palonex_private.identity_audit WHERE user_id=$1 AND actor_id=$2", [publicId, actor])).rows[0].count).toBe(2);
 
     await db.query("UPDATE palonex_private.admin_staff SET account_role=NULL WHERE user_id=$1",[actor]);

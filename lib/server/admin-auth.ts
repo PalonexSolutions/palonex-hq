@@ -52,13 +52,13 @@ export async function requireAdmin(headers: Headers) {
   return { id: session.user.id, name: session.user.name, sessionId: session.session.id };
 }
 
-export async function limitLogin(request: Request, email: string) {
+export async function limitLogin(request: Request, email: string, purpose: "login" | "reauthentication" = "login") {
   const { secret } = config();
   const value = trustedClientIp(request);
   const keys = [[`account:${email}`, 10], [value ? `ip:${value}` : "shared", value ? 25 : 80], ["global", 200]] as const;
   await transaction(async client => {
     for (const [key, limit] of keys) {
-      const digest = createHmac("sha256", secret).update("admin-login\0").update(key).digest("base64url");
+      const digest = createHmac("sha256", secret).update(`admin-${purpose}\0`).update(key).digest("base64url");
       const { rows } = await client.query<{ hits: number }>(`
         INSERT INTO palonex_private.admin_login_limits (key, window_start, hits)
         VALUES ($1, date_bin('15 minutes', now(), '2000-01-01 00:00:00+00'), 1)

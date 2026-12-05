@@ -23,6 +23,11 @@ export default async function Account() {
         <IdentityForm mode="password" />
         <div className="identity-links"><AccountLogout /></div>
       </section>
+      <section className="card">
+        <h2>Change email address</h2>
+        <p>Use your current password to request a confirmation link for the new address. Keep this account signed in to confirm the change.</p>
+        <IdentityForm mode="email-change" />
+      </section>
       <section className="card"><h2>Product memberships</h2><p>No product memberships yet. Use your verified account to apply for open internships.</p><Link className="text-link" href="/internhub/dashboard">Open InternHub</Link><br/><Link className="text-link" href="/connect/dashboard">Open Connect</Link><br/><Link className="text-link" href="/account/notifications">Notifications</Link></section>
     </div>
   </div>;

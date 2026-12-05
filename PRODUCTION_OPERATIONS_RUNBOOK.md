@@ -5,11 +5,11 @@
 1. Validate the exact release commit locally. Run lint, typecheck, unit and PostgreSQL integration tests, the production build, the built-endpoint registration regressions, and the desktop and mobile browser suite. Use disposable local PostgreSQL, synthetic accounts, and paused mail workers. [Testing guide](TESTING_GUIDE.md)
 2. Before authorizing a release, confirm the intended commit on `main`, the Vercel Production target, the canonical `APP_ORIGIN`, and the Production Neon branch pin and restricted runtime role. Confirm that the mail gate and scheduled retry workflow match the approved release state. Record the recovery timestamp, rollback deployment, owner on duty, and sign-off without copying credentials. [Security checklist](PRODUCTION_SECURITY_CHECKLIST.md)
 3. When authorized, release the validated `main` commit through Vercel's Production deployment workflow. In Vercel, confirm the deployed commit, Production target, and Ready status before marking the release verified.
-4. Verify the HTTPS registration page on the canonical apex, the `www` redirect, and a 200 with `{"status":"ok"}` from `GET /api/health/database`. Check the deployed commit's runtime logs for new health or registration errors. Keep the Production release smoke checks read-only. Use the local regression suite for registration writes, queue recovery, and verification. The Production health probe checks connectivity and read access only.
+4. Verify the HTTPS registration page on the canonical apex, the `www` redirect, a 200 from public `GET /api/health/live`, and a 200 with `{"status":"ok"}` from operator-authenticated `GET /api/health/database`. Check the deployed commit's runtime logs for new health or registration errors. Keep the Production release smoke checks read-only. Use the local regression suite for registration writes, queue recovery, and verification. The Production health probe checks connectivity and read access only.
 
 ## Monitoring and email
 
-- Watch Vercel deployment status, runtime errors and manual worker invocation logs. Use a lightweight HTTPS monitor against `/api/health/database`; 503 signals database connectivity or missing runtime read access. This probe reports no internal details and does not prove write permissions or email delivery.
+- Watch Vercel deployment status, runtime errors and manual worker invocation logs. Use a lightweight external HTTPS monitor against `/api/health/live`. For operator readiness, call `/api/health/database` with the approved bearer through a protected client. A readiness 503 signals database connectivity or incomplete schema or read access. This probe reports no internal details and does not prove write permissions or email delivery.
 - In Neon, monitor database connections, pool wait, errors and compute wake-up latency. Keep two connections per warm Vercel process initially. Review connection limits and CPU before changing pool settings.
 - In Vercel logs, watch `database.health_failed`, `database.idle_connection_error`, `enquiry.submit_failed`, `admin.login_failed`, `identity.request_failed`, and HTTP status 429 events. Inspect worker summaries `notifications.run_completed` and `identity.mail_run_completed`, failed delivery events, manual authentication failures and 503s.
 - The staff notification screen shows enquiry job age and failures. Use the following aggregate-only query from an authorized read session for identity mail. Review the first failed event in Vercel and provider status in Resend. A sent timestamp means the provider accepted the request. Bounces and delivery confirmations require the provider's dashboard.
@@ -125,3 +125,154 @@ Apply the pending batch, reapply grants, and run the effective grant
 verification script. Repeat apply to confirm no pending migrations. This
 checks a logical restore; hosted Neon recovery and PITR require separate
 owner verification. See [release readiness](RELEASE_READINESS.md).
+
+## Public account email controls
+
+Apply migration 012 and verify the updated runtime grants before serving this
+version. Coordinate the release with application writes and the identity mail
+worker paused during the schema and code cutover. Migration
+012 cancels old encrypted jobs whose recipient cannot be proven. Account holders
+can request fresh links after cutover. Check for case-insensitive public email
+duplicates before applying the migration. The new uniqueness index fails safely
+if duplicates exist.
+
+An operator can explicitly assign the Accounts email role with
+`npm run admin:staff -- account-role <staff-email> email`. The role permits
+reading public accounts and email status and audit, queueing reset and
+verification messages, and manually verifying the current address. Existing
+Accounts and Accounts security roles retain their existing permissions.
+
+Before manual verification, independently confirm control of the current
+mailbox. Require proof that the account holder received a fresh, unpredictable
+challenge delivered to that address through a controlled support channel.
+A caller's claim, a matching profile, or a sender address alone is insufficient. Select the ownership
+confirmation reason only after that check. The action requires the staff
+password, updates only the existing address, invalidates outstanding
+verification links, and queues a notice. The audit records the staff identity
+and attestation. Use the normal verification link if ownership is in doubt.
+
+A signed-in account holder starts a change with the current password. The old
+address receives a notice without a confirmation link. The proposed address
+receives a 30-minute link. Both a signed-in session on the requesting account
+and the new mailbox link are required to complete the change. The current
+address remains authoritative while pending. A successful completion verifies
+the new address, revokes public sessions, invalidates old links, and queues
+completion notices to both addresses. Expiration or supersession makes a link
+unusable. Pending requests do not reserve addresses, and the database unique
+index arbitrates competing confirmations and signups. Staff cannot initiate
+or approve a user's address change.
+
+Delivery never substitutes a different mailbox. A provider handoff already in
+progress can still reach its original recipient. An invalidated or expired
+link remains unusable even if that message arrives.
+
+## Account lifecycle and retention
+
+Apply migration 013 and the updated grants together. Assign the `lifecycle`
+Accounts role only to authorized operators using the existing `account-role`
+command. Existing Accounts managers retain directory access. Suspension,
+reactivation, soft deletion, and suspended-account recovery authorization each
+require the corresponding lifecycle capability and fresh staff re-authentication.
+
+Active accounts may be suspended or soft deleted. Suspended accounts may be
+reactivated or soft deleted. Reactivation preserves verification and reset
+requirements. Suspended-account recovery requires staff authorization, a
+30-minute link to the verified mailbox, and the account password. Recovery
+issues no session. Soft-deleted accounts remain inaccessible and reserve
+their address. Only lifecycle staff can find them by exact ID, with personal
+details masked. Restore of a soft-deleted account requires a separate procedure.
+
+| Dependency | Hard-delete behavior | Retention review |
+|---|---|---|
+| Identity account, roles, sessions, and mail | Cascade | Preserve account and roles during soft deletion. Revoke sessions and scrub links at transition. Verification rows have a text subject and require explicit handling. |
+| InternHub profile, document, application, interview and audit | Direct and transitive cascade | Retain recruitment history and document metadata. Apply the independent recruitment policy after review. |
+| Connect organization, request, meeting, update, note and audit | Direct and transitive cascade | Retain operational and collaboration records. Apply the independent Connect policy after review. |
+| Notification preferences and inbox | Cascade | Retain history without account-holder access while inactive. |
+| Private documents | Owner FK restricts deletion. Objects and document audit are separate. | An operator must inspect metadata and reconcile storage and retention before authorizing a purge. |
+| Legacy identity audit and account security audit | Legacy cascades. Account security audit has independent identifiers. | Preserve both. Plan an authorized archive before any purge. |
+| Enquiries, Insights, and product administration | No public-account foreign key. Enquiries store contact details independently. Insights and product administration use staff actor IDs. | Retain under the applicable policy. Review contact-data requests separately from account deletion. |
+
+The lifecycle screen reports known product dependencies. Purge eligibility stays
+blocked until the owner approves retention, reviews application and storage
+dependencies, and establishes audit preservation. Runtime and maintenance roles
+have no account-delete privilege. No account purge is executable in this release.
+
+## Account activity and mail inspection
+
+Apply migration 014 before serving the activity view. Existing staff permissions
+remain in place. Operators can explicitly assign `activity_viewer` to read
+activity summaries or `activity_operator` for summaries, event details, and
+account-specific mail state. These roles carry directory read access. Lifecycle
+staff retain their existing masked view of soft-deleted accounts.
+
+The Accounts API accepts `activity` with account ID, optional category,
+outcome, actor type, source, UTC date range, text search, page size, and cursor.
+The text search covers fixed event titles and descriptions. Pages contain up to
+50 events ordered by timestamp, source, and stable ID. Cursors are signed for
+the account, staff identity, filters, and page size. Refresh for events recorded
+after the first page. Late-committing or historically backdated events can require
+a refresh. Sources may have different retention periods.
+
+`activity_detail` accepts an event key scoped to the same account. It returns
+whitelisted audit fields, including a staff reference where available.
+`notification_status` shows up to 20 surviving identity mail jobs ordered by expiry and
+returns safe status, purpose, attempt count, expiry, and any recorded provider
+acceptance. Acceptance establishes submission to the provider. Inbox delivery
+remains unverified. Older closed jobs may have an unknown closure reason.
+These operations read existing records. They offer no worker dispatch or replay.
+
+Creation timestamps come from the account record. Security, email, lifecycle,
+and recovery actions come from the append-only account security audit. The
+legacy lifecycle projection omits the one mirror record per lifecycle version
+written since migration 013. Mail submission events come from `sent_at` and
+remain visible only while the underlying queue record is retained. Ordinary
+profile edits, successful sign-ins, and many self-service verification events
+have no durable account audit entry. Missing entries do not establish whether
+an action occurred.
+
+## Identity sprint release gate
+
+Review the [identity release evidence and environment inventory](IDENTITY_RELEASE_REVIEW.md)
+before scheduling this release. Confirm live GitHub main and the reviewed SHA,
+the required CI results, and the approved fast-forward publication. Keep Vercel
+Production Branch set to `main` under project Git settings. Preview suppression
+is unverified. Confirm a Production-only Git deployment policy before any
+publication. Vercel's repository-level `git.deploymentEnabled` can disable
+automatic deployments for matching branches and enable `main` explicitly.
+For a separately approved repository configuration, verify that
+`git.deploymentEnabled` disables `"*"` and explicitly enables `"main"`
+before relying on the exception.
+Verify the effective policy, including machine-driven pushes and GitHub
+integration behavior. An ignored build that creates a cancelled Preview fails
+the no-Preview requirement. Keep the release blocked if suppression cannot be
+established. [Vercel Git configuration](https://vercel.com/docs/project-configuration/git-configuration)
+
+Verify the Production Neon branch and an owner-confirmed pre-migration snapshot
+and recovery window. Record the snapshot identifier, timestamp, expiry and
+rollback owner. Confirm the reviewed app SHA and plan a write and worker pause
+for the migration-to-code cutover. Inspect the live ledger with `npm run db:status`
+using the direct, TLS-verified operator connection. Reconcile ledger checksums
+before applying anything. Apply pending migrations in repository order through
+015, rerun status, and verify scoped grants. The runtime must use the pinned
+pooled endpoint and must lack CREATE in both application and public schemas.
+Investigate any grant verifier failure with the database owner.
+
+After approved publication, verify the exact SHA on Vercel Production, HTTPS and
+HSTS, public liveness and operator readiness. Verify staff sign-in, directory,
+account detail, scoped history, and queue status using approved credentials and
+read-only checks where possible. Check private headers on identity link pages.
+Use the local restricted-runtime regression suite for write, denial and mocked
+mail scenarios. Require separate approval for a live email or Production write
+smoke test. Verify the worker gate, scheduled retry secret and queue backlog
+before any dispatch. Keep the readiness bearer in trusted operator tooling
+because it also authenticates the workers where enabled and use public liveness
+for external monitoring.
+
+For incident mitigation pause approved workers and limit new writes. Roll back
+application code only to a confirmed schema-compatible revision. Prefer a
+reviewed forward fix when new audit actions or recovery versions have been
+written. Application rollback leaves migration and audit history in place.
+Recover only under owner direction from the approved recovery point, with
+reconciliation of writes, bearer links and session state before traffic resumes.
+Review old queued work before restarting delivery because accepted provider
+submissions cannot be recalled. Record rollback disposition and audit preservation.

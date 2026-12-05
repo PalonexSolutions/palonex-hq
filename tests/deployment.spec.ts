@@ -10,15 +10,19 @@ test("public pages and private endpoints return their security headers", async (
   expect(home.headers()["permissions-policy"]).toContain("camera=()");
   expect(home.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(home.headers()["x-powered-by"]).toBeUndefined();
-  for (const path of ["/admin/login", "/login", "/reset-password", "/api/identity/session", "/api/health/database"]) {
+  for (const path of ["/admin/login", "/login", "/reset-password", "/recover-account", "/account/confirm-email", "/api/identity/session", "/api/health/database"]) {
     const result = await request.get(path);
     expect(result.headers()["cache-control"]).toContain("no-store");
     expect(result.headers()["referrer-policy"]).toBe("no-referrer");
     expect(result.headers()["x-robots-tag"]).toContain("noindex");
-    if (path === "/api/health/database" && process.env.TEST_DATABASE_URL) {
-      expect(result.status()).toBe(200);
-      expect(await result.json()).toEqual({ status: "ok" });
-      expect(result.headers()["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+    if (path === "/api/health/database") {
+      expect(result.status()).toBe(401);
+      const secret = process.env.CRON_SECRET;
+      if (secret && process.env.TEST_DATABASE_URL) {
+        const authorized = await request.get(path, { headers: { Authorization: `Bearer ${secret}` } });
+        expect(authorized.status()).toBe(200);
+        expect(await authorized.json()).toEqual({ status: "ok" });
+      }
     }
   }
 });
