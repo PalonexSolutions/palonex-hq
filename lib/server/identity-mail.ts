@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
 import { after } from "next/server.js";
 import { getDatabase, transaction } from "./database.ts";
 import { identityConfig, identityKey } from "./identity-config.ts";
@@ -38,8 +39,9 @@ export async function enqueueIdentityEmail(kind: Kind, userId: string, token: st
       UPDATE palonex_private.identity_mail SET consumed_at=now(), payload=NULL
       WHERE user_id=$1 AND kind=$2 AND consumed_at IS NULL`, [userId, kind]);
     await client.query(`
-      INSERT INTO palonex_private.identity_mail (id,user_id,kind,digest,payload,expires_at)
-      VALUES ($1,$2,$3,$4,$5,now() + make_interval(secs => $6))`,
+      INSERT INTO palonex_private.identity_mail (id,user_id,kind,digest,payload,expires_at,reset_generation)
+      SELECT $1,id,$3,$4,$5,now() + make_interval(secs => $6),reset_generation
+      FROM palonex_private.identity_user WHERE id=$2`,
     [id, userId, kind, digest(link), encrypt({ link, token }, id), kind === "verify" ? 3600 : 1800]);
     return true;
   });
@@ -62,19 +64,33 @@ export async function enqueueIdentityEmail(kind: Kind, userId: string, token: st
   }
 }
 
-export async function consumeIdentityLink(kind: Kind, link: string) {
+export async function lockResetTarget(client: PoolClient, link: string) {
+  // Enqueue and staff reset also lock the user before modifying mail rows.
+  const { rows: [row] } = await client.query<{ id: string; reset_generation: string }>(`
+    SELECT u.id,u.reset_generation FROM palonex_private.identity_user u
+    JOIN palonex_private.identity_mail m ON m.user_id=u.id
+    WHERE m.digest=$1 AND m.kind='reset' FOR UPDATE OF u`, [digest(link)]);
+  if (!row) throw new HttpError(400, "This link is invalid, expired or already used. Request a new link.");
+  return row;
+}
+
+export async function consumeIdentityLink(kind: "verify", link: string): Promise<string>;
+export async function consumeIdentityLink(kind: "reset", link: string, client: PoolClient, targetId: string): Promise<string>;
+export async function consumeIdentityLink(kind: Kind, link: string, client?: PoolClient, targetId?: string) {
+  const db = client ?? getDatabase();
   // The encrypted payload is retained until use or expiry, including after successful delivery.
-  const { rows } = await getDatabase().query<{ id: string; payload: string }>(`
+  const { rows } = await db.query<{ id: string; payload: string }>(`
     UPDATE palonex_private.identity_mail AS m SET consumed_at=now()
     FROM palonex_private.identity_user AS u
     WHERE m.user_id=u.id AND m.digest=$1 AND m.kind=$2 AND m.consumed_at IS NULL
-      AND m.expires_at > now() AND m.payload IS NOT NULL AND u.status='active'
-      AND ($2 <> 'verify' OR NOT u."emailVerified")
-    RETURNING m.id,m.payload`, [digest(link), kind]);
+      AND m.expires_at > clock_timestamp() AND m.payload IS NOT NULL AND u.status='active'
+      AND (($2 = 'verify' AND NOT u."emailVerified") OR
+           ($2 = 'reset' AND u.id=$3 AND m.reset_generation=u.reset_generation))
+    RETURNING m.id,m.payload`, [digest(link), kind, targetId ?? null]);
   const row = rows[0];
   if (!row) throw new HttpError(400, "This link is invalid, expired or already used. Request a new link.");
   const { token } = decrypt(row.payload, row.id);
-  await getDatabase().query("UPDATE palonex_private.identity_mail SET payload=NULL WHERE id=$1", [row.id]);
+  await db.query("UPDATE palonex_private.identity_mail SET payload=NULL WHERE id=$1", [row.id]);
   return token;
 }
 

@@ -66,6 +66,10 @@ GRANT SELECT ("expiresAt") ON palonex_private.admin_session, palonex_private.ide
   palonex_private.identity_verification TO palonex_maintenance;
 GRANT SELECT (expires_at) ON palonex_private.identity_mail TO palonex_maintenance;
 
+GRANT UPDATE (reset_required, reset_generation) ON palonex_private.identity_user TO palonex_runtime;
+GRANT UPDATE (reauthenticated_at) ON palonex_private.admin_session TO palonex_runtime;
+GRANT SELECT, INSERT ON palonex_private.account_security_audit TO palonex_runtime;
+
 ALTER ROLE palonex_runtime SET statement_timeout = '5s';
 ALTER ROLE palonex_maintenance SET statement_timeout = '60s';
 COMMIT;

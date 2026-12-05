@@ -20,7 +20,7 @@ BEGIN
     END IF;
     FOREACH audit_table IN ARRAY ARRAY[
       'enquiry_audit','enquiry_notes','identity_audit','insight_audit','product_audit',
-      'intern_audit','connect_audit','connect_note','connect_update'
+      'intern_audit','connect_audit','connect_note','connect_update','account_security_audit'
     ] LOOP
       IF has_table_privilege(check_role,'palonex_private.'||audit_table,'UPDATE,DELETE,TRUNCATE')
         OR has_any_column_privilege(check_role,'palonex_private.'||audit_table,'UPDATE') THEN
@@ -39,6 +39,13 @@ BEGIN
     END IF;
   END LOOP;
   IF NOT has_column_privilege('palonex_runtime','palonex_private.admin_staff','account_role','SELECT')
+    OR NOT has_table_privilege('palonex_runtime','palonex_private.account_security_audit','INSERT')
+    OR NOT has_table_privilege('palonex_runtime','palonex_private.account_security_audit','SELECT')
+    OR NOT has_column_privilege('palonex_runtime','palonex_private.identity_user','reset_required','UPDATE')
+    OR NOT has_column_privilege('palonex_runtime','palonex_private.identity_user','reset_generation','UPDATE')
+    OR NOT has_column_privilege('palonex_runtime','palonex_private.admin_session','reauthenticated_at','UPDATE')
+    OR has_column_privilege('palonex_runtime','palonex_private.admin_session','token','UPDATE')
+    OR has_table_privilege('palonex_maintenance','palonex_private.account_security_audit','SELECT,INSERT')
     OR NOT has_column_privilege('palonex_runtime','palonex_private.platform_notification','read_at','UPDATE')
     OR has_column_privilege('palonex_runtime','palonex_private.platform_notification','owner_id','UPDATE')
     OR has_column_privilege('palonex_runtime','palonex_private.intern_application','document_id','INSERT')

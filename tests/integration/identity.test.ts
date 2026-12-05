@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { consentVersion } from "../../features/identity/schema.ts";
-import { getDatabase } from "../../lib/server/database.ts";
-import { currentIdentity, identityAuth, limitIdentity, requireIdentity } from "../../lib/server/identity-auth.ts";
+import { getDatabase, transaction } from "../../lib/server/database.ts";
+import { currentIdentity, identityAuth, identityAuthInTransaction, limitIdentity, requireIdentity } from "../../lib/server/identity-auth.ts";
 import { changeIdentityStatus, identityListing } from "../../lib/server/identity-admin.ts";
-import { consumeIdentityLink, deliverIdentityMail, enqueueIdentityEmail } from "../../lib/server/identity-mail.ts";
+import { consumeIdentityLink, deliverIdentityMail, enqueueIdentityEmail, lockResetTarget } from "../../lib/server/identity-mail.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error("Use a dedicated local TEST_DATABASE_URL.");
@@ -70,10 +70,15 @@ test("verified identity, durable email, single-use links, recovery and audited s
   await auth.requestPasswordReset({ body: { email } });
   assert.deepEqual(await deliverIdentityMail(send, "sender@example.test"), { sent: 1, failed: 0 });
   const resetLink = new URL(emailed).hash.slice(1);
-  const token = await consumeIdentityLink("reset", resetLink);
-  await assert.rejects(consumeIdentityLink("reset", resetLink), { status: 400 });
-  assert.ok(!(await db.query("SELECT identifier FROM palonex_private.identity_verification")).rows.some(row => row.identifier.includes(token)));
-  assert.equal((await auth.resetPassword({ body: { token, newPassword: nextPassword } })).status, true);
+  const consumeReset = (link: string) => transaction(async client => {
+    const { id: target } = await lockResetTarget(client, link);
+    const token = await consumeIdentityLink("reset", link, client, target);
+    assert.ok(!(await client.query("SELECT identifier FROM palonex_private.identity_verification")).rows.some(row => row.identifier.includes(token)));
+    const result = await identityAuthInTransaction(client).api.resetPassword({ body: { token, newPassword: nextPassword } });
+    assert.equal(result.status, true);
+  });
+  await consumeReset(resetLink);
+  await assert.rejects(consumeReset(resetLink), { status: 400 });
   assert.equal(await currentIdentity(session), null);
   assert.equal((await loginResponse(password)).status, 401);
   assert.equal((await loginResponse(nextPassword)).status, 200);
@@ -81,7 +86,7 @@ test("verified identity, durable email, single-use links, recovery and audited s
   await auth.requestPasswordReset({ body: { email } });
   assert.deepEqual(await deliverIdentityMail(send, "sender@example.test"), { sent: 1, failed: 0 });
   await db.query("UPDATE palonex_private.identity_mail SET expires_at=now()-interval '1 second' WHERE user_id=$1 AND consumed_at IS NULL", [id]);
-  await assert.rejects(consumeIdentityLink("reset", new URL(emailed).hash.slice(1)), { status: 400 });
+  await assert.rejects(consumeReset(new URL(emailed).hash.slice(1)), { status: 400 });
 
   await changeIdentityStatus(actor, id, "active", "suspended");
   assert.equal((await db.query('SELECT 1 FROM palonex_private.identity_session WHERE "userId"=$1', [id])).rowCount, 0);
