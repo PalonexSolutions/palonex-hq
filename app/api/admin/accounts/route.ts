@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { activityFilters, eventKey } from "@/features/admin/account-activity";
+import { accountActivity, accountActivityDetail, accountNotificationStatus } from "@/lib/server/account-activity";
+import { limitIdentity } from "@/lib/server/identity-auth";
 import { lifecycleActions } from "@/features/admin/account-lifecycle";
 import { lifecycleStatus, manageLifecycle, retentionStatus } from "@/lib/server/account-lifecycle";
 import { accountEmailStatus, manageAccountEmail } from "@/lib/server/account-email";
@@ -12,6 +15,10 @@ import { apiRequest, HttpError, readJson } from "@/lib/server/http";
 
 const status = z.enum(["active", "suspended"]);
 const schema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("activity"), id: z.uuid(), filters: activityFilters.optional(),
+    pageSize: z.number().int().min(1).max(50).default(20), cursor: z.string().max(400).optional() }),
+  z.strictObject({ action: z.literal("activity_detail"), id: z.uuid(), key: eventKey }),
+  z.strictObject({ action: z.literal("notification_status"), id: z.uuid() }),
   z.strictObject({ action: z.literal("list"), search: z.string().trim().max(150), page: z.number().int().min(1).max(400) }),
   z.strictObject({ action: z.literal("reauthenticate"), password: z.string().min(1).max(128) }),
   z.strictObject({ action: z.literal("email_status"), id: z.uuid() }),
@@ -43,6 +50,18 @@ export async function POST(request: Request) {
       }
       await reauthenticateStaff(request, actor, input.password);
       return response.json({ ok: true });
+    }
+    if (input.action === "activity" || input.action === "activity_detail" || input.action === "notification_status") {
+      const capability = input.action === "activity" ? "activity_read"
+        : input.action === "activity_detail" ? "activity_detail" : "operations_read";
+      if (!await canStaff(actor.id, "accounts", capability)) throw new HttpError(403, "Account activity access is required.");
+      await limitIdentity(request, input.action === "notification_status" ? "activity_operations"
+        : input.action === "activity" ? "activity_read" : "activity_detail", actor.id);
+      if (input.action === "activity") {
+        return response.json(await accountActivity(input.id, actor.id, input.filters ?? {}, input.pageSize, input.cursor));
+      }
+      if (input.action === "activity_detail") return response.json(await accountActivityDetail(input.id, input.key));
+      return response.json(await accountNotificationStatus(input.id));
     }
     if (input.action === "status") throw new HttpError(403, "Use the authorized lifecycle controls.");
     const capability = input.action === "security" ? "security_read" : input.action === "audit" ? "audit_read"

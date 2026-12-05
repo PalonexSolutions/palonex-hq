@@ -196,3 +196,36 @@ The lifecycle screen reports known product dependencies. Purge eligibility stays
 blocked until the owner approves retention, reviews application and storage
 dependencies, and establishes audit preservation. Runtime and maintenance roles
 have no account-delete privilege. No account purge is executable in this release.
+
+## Account activity and mail inspection
+
+Apply migration 014 before serving the activity view. Existing staff permissions
+remain in place. Operators can explicitly assign `activity_viewer` to read
+activity summaries or `activity_operator` for summaries, event details, and
+account-specific mail state. These roles carry directory read access. Lifecycle
+staff retain their existing masked view of soft-deleted accounts.
+
+The Accounts API accepts `activity` with account ID, optional category,
+outcome, actor type, source, UTC date range, text search, page size, and cursor.
+The text search covers fixed event titles and descriptions. Pages contain up to
+50 events ordered by timestamp, source, and stable ID. Cursors are signed for
+the account, staff identity, filters, and page size. Refresh for events recorded
+after the first page. Late-committing or historically backdated events can require
+a refresh. Sources may have different retention periods.
+
+`activity_detail` accepts an event key scoped to the same account. It returns
+whitelisted audit fields, including a staff reference where available.
+`notification_status` shows up to 20 surviving identity mail jobs ordered by expiry and
+returns safe status, purpose, attempt count, expiry, and any recorded provider
+acceptance. Acceptance establishes submission to the provider. Inbox delivery
+remains unverified. Older closed jobs may have an unknown closure reason.
+These operations read existing records. They offer no worker dispatch or replay.
+
+Creation timestamps come from the account record. Security, email, lifecycle,
+and recovery actions come from the append-only account security audit. The
+legacy lifecycle projection omits the one mirror record per lifecycle version
+written since migration 013. Mail submission events come from `sent_at` and
+remain visible only while the underlying queue record is retained. Ordinary
+profile edits, successful sign-ins, and many self-service verification events
+have no durable account audit entry. Missing entries do not establish whether
+an action occurred.

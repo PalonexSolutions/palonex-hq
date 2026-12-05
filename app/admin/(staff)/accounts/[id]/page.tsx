@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { AccountActivity } from "@/features/admin/account-activity-panel";
 import { adminPage } from "@/features/admin/access";
 import { dateTime } from "@/features/admin/view";
 import { identityDetail } from "@/lib/server/identity-admin";
@@ -107,5 +108,8 @@ export default async function PublicAccountDetail({ params }: { params: Promise<
         {event.reason && <> · {accountSecurityReasons[event.reason]}</>}
       </li>)}</ul> : <p>No lifecycle events recorded.</p>}
     </section>}
+    {capabilityAllowed("accounts", role, "activity_read") && <AccountActivity id={id.data}
+      canInspect={capabilityAllowed("accounts", role, "activity_detail")}
+      canViewQueue={capabilityAllowed("accounts", role, "operations_read")} />}
   </>;
 }

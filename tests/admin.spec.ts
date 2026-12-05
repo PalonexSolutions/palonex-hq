@@ -153,6 +153,8 @@ test("staff can sign in, review real enquiries, audit changes, monitor queue and
     await expect(results.getByText(`Account reference ${publicId}`)).toBeVisible();
     const publicRow = results.getByRole("listitem").filter({ hasText: publicId });
     await publicRow.getByRole("link", { name: /View details/ }).click();
+    await expect(page).toHaveURL(`/admin/accounts/${publicId}`);
+    await expect(page.getByRole("heading", { name: "Public account details" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Account lifecycle" })).toHaveCount(0);
     expect((await accountAPI({ action: "suspend", id: publicId, version: 0, reason: "policy_requirement" })).status()).toBe(403);
     await db.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1",[actor]);

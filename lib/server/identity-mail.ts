@@ -187,10 +187,10 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
     await transaction(async client => {
       const { rowCount } = await client.query(`
         UPDATE palonex_private.identity_mail
-        SET terminal_at=clock_timestamp(),lease=NULL,
+        SET terminal_at=clock_timestamp(),terminal_outcome=$4,lease=NULL,
             consumed_at=CASE WHEN $3 THEN clock_timestamp() ELSE consumed_at END,
             payload=CASE WHEN $3 THEN NULL ELSE payload END
-        WHERE id=$1 AND lease=$2 AND consumed_at IS NULL`, [job.id, lease, outcome === "cancelled"]);
+        WHERE id=$1 AND lease=$2 AND consumed_at IS NULL`, [job.id, lease, outcome === "cancelled", outcome]);
       if (!rowCount) return;
       await recordAccountSecurity(client, { target: job.user_id, actor: "identity-mail", actorType: "system",
         action: job.lifecycle_version !== null
