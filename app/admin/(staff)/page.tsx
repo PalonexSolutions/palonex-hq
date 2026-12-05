@@ -7,7 +7,7 @@ import { operationsRole } from "@/lib/server/operations-access";
 
 export default async function AdminHome() {
   const staff = await adminPage();
-  const [role, publishing, accounts, insights] = await Promise.all([operationsRole(staff.id), publishingActivity(staff.id), canStaff(staff.id,"accounts","manage"), canStaff(staff.id,"insights","read")]);
+  const [role, publishing, accounts, insights] = await Promise.all([operationsRole(staff.id), publishingActivity(staff.id), canStaff(staff.id,"accounts","read"), canStaff(staff.id,"insights","read")]);
   const data = role ? await overview({ id: staff.id, role }) : null;
   return <>
     <h1>Operations Center</h1>

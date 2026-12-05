@@ -5,15 +5,19 @@ import { useRouter } from "next/navigation";
 import { adminRequest } from "./client";
 import { accountSecurityReasons } from "./account-security";
 
-type Action = "revoke_sessions" | "require_password_reset";
-const labels: Record<Action, string> = {
+export type AccountAction = "revoke_sessions" | "require_password_reset" | "send_password_reset" | "resend_verification" | "verify_email";
+const labels: Record<AccountAction, string> = {
   revoke_sessions: "Revoke public sessions",
   require_password_reset: "Require password reset",
+  send_password_reset: "Send password reset email",
+  resend_verification: "Resend verification email",
+  verify_email: "Manually verify email",
+
 };
 
-export function AccountSecurityPanel({ id, canRevoke, canReset }: { id: string; canRevoke: boolean; canReset: boolean }) {
+export function AccountSecurityPanel({ id, actions }: { id: string; actions: AccountAction[] }) {
   const router = useRouter();
-  const [action, setAction] = useState<Action>();
+  const [action, setAction] = useState<AccountAction>();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -35,7 +39,8 @@ export function AccountSecurityPanel({ id, canRevoke, canReset }: { id: string; 
       const { affectedSessions } = await adminRequest<{ affectedSessions: number }>("/api/admin/accounts", "POST", {
         action, id, reason: data.get("reason"),
       });
-      setNotice(`${action === "require_password_reset" ? "Password reset required. " : ""}Sessions revoked: ${affectedSessions}.`);
+      setNotice(action === "verify_email" ? "Email verified." : action === "resend_verification" || action === "send_password_reset"
+        ? "Email queued." : `${action === "require_password_reset" ? "Password reset required. " : ""}Sessions revoked: ${affectedSessions}.`);
       setAction(undefined);
       router.refresh();
     } catch (failure) {
@@ -48,24 +53,25 @@ export function AccountSecurityPanel({ id, canRevoke, canReset }: { id: string; 
 
   return <>
     <div className="admin-actions">
-      {canRevoke && <button className="button" type="button" disabled={pending}
-        aria-expanded={action === "revoke_sessions"} onClick={() => setAction("revoke_sessions")}>{labels.revoke_sessions}</button>}
-      {canReset && <button className="button" type="button" disabled={pending}
-        aria-expanded={action === "require_password_reset"} onClick={() => setAction("require_password_reset")}>{labels.require_password_reset}</button>}
+      {actions.map(item => <button className="button" type="button" key={item} disabled={pending}
+        aria-expanded={action === item} onClick={() => setAction(item)}>{labels[item]}</button>)}
     </div>
     {action && <form key={action} className="admin-form" onSubmit={submit}>
       <fieldset className="product-detail-fields" disabled={pending}>
         <legend>Confirm: {labels[action]}</legend>
         <p>{action === "require_password_reset"
           ? "The account holder will be signed out and must request a reset link to sign in again."
-          : "The account holder will be signed out on all devices."}</p>
+          : action === "revoke_sessions" ? "The account holder will be signed out on all devices."
+            : action === "verify_email" ? "Independently verify ownership of the current mailbox before confirming."
+              : "The message will be queued for the current account email address."}</p>
         <label>Reason<select name="reason" required defaultValue="">
           <option value="" disabled>Select a reason</option>
-          {Object.entries(accountSecurityReasons).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+          {Object.entries(accountSecurityReasons).filter(([value]) =>
+            (action === "verify_email") === (value === "ownership_confirmed")).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
         </select></label>
         <label>Current staff password<input ref={password} type="password" autoComplete="current-password" required maxLength={128} /></label>
         <div className="admin-actions">
-          <button className="button" type="submit">Confirm {action === "revoke_sessions" ? "revocation" : "reset requirement"}</button>
+          <button className="button" type="submit">Confirm {action === "revoke_sessions" ? "revocation" : action === "require_password_reset" ? "reset requirement" : "email action"}</button>
           <button className="button" type="button" onClick={() => setAction(undefined)}>Cancel</button>
         </div>
       </fieldset>

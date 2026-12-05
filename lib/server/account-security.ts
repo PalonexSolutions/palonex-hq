@@ -6,13 +6,15 @@ import { getAdminAuth, limitLogin, requireAdmin } from "./admin-auth.ts";
 import { capabilityAllowed } from "./staff-capabilities.ts";
 import { HttpError } from "./http.ts";
 
-type Staff = Awaited<ReturnType<typeof requireAdmin>>;
+export type Staff = Awaited<ReturnType<typeof requireAdmin>>;
 type SecurityAction = "revoke_sessions" | "require_password_reset";
 type SecurityEvent = {
   target: string;
   actor: string;
-  actorType: "staff" | "public";
-  action: SecurityAction | "complete_password_reset";
+  actorType: "staff" | "public" | "system";
+  action: SecurityAction | "complete_password_reset" | "send_password_reset" | "resend_verification" | "verify_email"
+    | "email_change_requested" | "email_change_superseded" | "email_change_expired" | "email_change_completed"
+    | "old_address_notice_queued" | "email_delivery_failed" | "email_delivery_cancelled";
   requestId: string;
   outcome: "succeeded" | "denied";
   reason?: AccountSecurityReason;
@@ -26,6 +28,18 @@ export async function recordAccountSecurity(client: PoolClient, event: SecurityE
   [event.target, event.actor, event.actorType, event.action, event.outcome, event.reason ?? null, event.affected ?? null, event.requestId]);
 }
 
+// Call while holding the public user row lock. Audit cancellation with the same state change.
+export async function cancelPendingEmailChange(client: PoolClient, target: string, requestId: string) {
+  const { rows } = await client.query<{ kind: string; expired: boolean }>(`
+    UPDATE palonex_private.identity_mail SET consumed_at=clock_timestamp(),payload=NULL
+    WHERE user_id=$1 AND kind IN ('change','change_notice') AND consumed_at IS NULL AND payload IS NOT NULL
+    RETURNING kind, expires_at<=clock_timestamp() AS expired`, [target]);
+  const change = rows.find(row => row.kind === "change");
+  if (!change) return;
+  await recordAccountSecurity(client, { target, actor: "identity-policy", actorType: "system",
+    action: change.expired ? "email_change_expired" : "email_change_superseded", outcome: "succeeded", requestId });
+}
+
 function unavailable() {
   return new HttpError(404, "Public account unavailable.");
 }
@@ -37,9 +51,9 @@ export async function accountSecurityStatus(id: string) {
   return row;
 }
 
-export async function accountSecurityAudit(id: string) {
+export async function accountSecurityAudit(id: string, domain: "security" | "email" = "security") {
   const { rows } = await getDatabase().query<{
-    id: string; actorId: string; actorType: "staff" | "public"; actorName: string | null;
+    id: string; actorId: string; actorType: "staff" | "public" | "system"; actorName: string | null;
     action: SecurityEvent["action"]; outcome: SecurityEvent["outcome"]; reason: AccountSecurityReason | null;
     affectedSessions: number | null; createdAt: Date; requestId: string;
   }>(`
@@ -48,7 +62,8 @@ export async function accountSecurityAudit(id: string) {
            a.created_at AS "createdAt", a.request_id AS "requestId"
     FROM palonex_private.account_security_audit a
     LEFT JOIN palonex_private.admin_user u ON a.actor_type='staff' AND u.id=a.actor_id
-    WHERE a.target_id=$1 ORDER BY a.created_at DESC, a.id DESC LIMIT 20`, [id]);
+    WHERE a.target_id=$1 AND (a.action IN ('revoke_sessions','require_password_reset','complete_password_reset'))=$2
+    ORDER BY a.created_at DESC, a.id DESC LIMIT 20`, [id, domain === "security"]);
   return rows;
 }
 
@@ -66,17 +81,23 @@ export async function reauthenticateStaff(request: Request, actor: Staff, passwo
   if (!rowCount) throw new HttpError(401, "Administrator authentication required.");
 }
 
+export async function accountActionStaff(client: PoolClient, actor: Staff,
+  action: SecurityAction | "send_password_reset" | "resend_verification" | "verify_email") {
+  const { rows: [staff] } = await client.query<{ role: string | null; fresh: boolean }>(`
+    SELECT a.account_role AS role, COALESCE(s.reauthenticated_at >
+      clock_timestamp()-interval '5 minutes' AND s.reauthenticated_at <= clock_timestamp(), false) AS fresh
+    FROM palonex_private.admin_staff a JOIN palonex_private.admin_session s ON s."userId"=a.user_id
+    WHERE a.user_id=$1 AND a.enabled AND s.id=$2 AND s."expiresAt">clock_timestamp()`, [actor.id, actor.sessionId]);
+  if (!staff) throw new HttpError(401, "Administrator authentication required.");
+  if (!capabilityAllowed("accounts", staff.role, action)) throw new HttpError(403, "Account security access is required.");
+  return staff;
+}
+
 export async function changeAccountSecurity(actor: Staff, target: string, action: SecurityAction, reason: AccountSecurityReason, requestId: string) {
   const result = await transaction(async client => {
     const { rowCount } = await client.query(
       "SELECT 1 FROM palonex_private.identity_user WHERE id=$1 FOR UPDATE", [target]);
-    const { rows: [staff] } = await client.query<{ role: string | null; fresh: boolean }>(`
-      SELECT a.account_role AS role, COALESCE(s.reauthenticated_at >
-        clock_timestamp()-interval '5 minutes' AND s.reauthenticated_at <= clock_timestamp(), false) AS fresh
-      FROM palonex_private.admin_staff a JOIN palonex_private.admin_session s ON s."userId"=a.user_id
-      WHERE a.user_id=$1 AND a.enabled AND s.id=$2 AND s."expiresAt">clock_timestamp()`, [actor.id, actor.sessionId]);
-    if (!staff) throw new HttpError(401, "Administrator authentication required.");
-    if (!capabilityAllowed("accounts", staff.role, action)) throw new HttpError(403, "Account security access is required.");
+    const staff = await accountActionStaff(client, actor, action);
     if (!rowCount) throw unavailable();
     const event = { target, actor: actor.id, actorType: "staff", action, requestId } as const;
     if (!staff.fresh) {
@@ -84,6 +105,7 @@ export async function changeAccountSecurity(actor: Staff, target: string, action
       return null;
     }
     if (action === "require_password_reset") {
+      await cancelPendingEmailChange(client, target, requestId);
       await client.query(`UPDATE palonex_private.identity_user
         SET reset_required=true, reset_generation=reset_generation+1 WHERE id=$1`, [target]);
       await client.query(`UPDATE palonex_private.identity_mail SET consumed_at=clock_timestamp(), payload=NULL

@@ -5,7 +5,7 @@ const database = process.env.TEST_DATABASE_URL;
 if (!database || !["127.0.0.1", "localhost"].includes(new URL(database).hostname)) throw new Error("Test database required.");
 process.env.DATABASE_URL = database;
 const [email, kind] = process.argv.slice(2);
-if (!email?.endsWith("@example.test") || (kind !== "verify" && kind !== "reset")) throw new Error("Test fixture required.");
+if (!email?.endsWith("@example.test") || (kind !== "verify" && kind !== "reset" && kind !== "change")) throw new Error("Test fixture required.");
 const db = getDatabase();
 try {
   const { rows } = await db.query<{ id: string; payload: string }>(`

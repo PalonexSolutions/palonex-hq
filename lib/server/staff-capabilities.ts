@@ -4,7 +4,7 @@ import { HttpError } from "./http.ts";
 import { staffEmail } from "../../features/admin/schema.ts";
 
 export const staffModules = {
-  accounts: {column:"account_role", command:"account-role", roles:{manager:["read","manage"], security:["read","manage","security_read","revoke_sessions","require_password_reset","audit_read"]}},
+  accounts: {column:"account_role", command:"account-role", roles:{manager:["read","manage"], security:["read","manage","security_read","revoke_sessions","require_password_reset","audit_read"], email:["read","email_read","send_password_reset","resend_verification","verify_email"]}},
   operations: {column:"operations_role", command:"operations-role", roles:{
     agent:["read","edit"], manager:["read","edit","manage","report"],
   }},
@@ -24,7 +24,7 @@ export const staffModules = {
 
 export type StaffModule = keyof typeof staffModules;
 type Role<M extends StaffModule> = keyof typeof staffModules[M]["roles"] & string;
-type Capability = "read"|"edit"|"manage"|"report"|"publish"|"documents"|"security_read"|"revoke_sessions"|"require_password_reset"|"audit_read";
+type Capability = "read"|"edit"|"manage"|"report"|"publish"|"documents"|"security_read"|"revoke_sessions"|"require_password_reset"|"audit_read"|"email_read"|"send_password_reset"|"resend_verification"|"verify_email";
 export function capabilityAllowed(module: StaffModule, role: string|null, capability: Capability) {
   const roles: Readonly<Record<string, readonly string[]>> = staffModules[module].roles;
   return Boolean(role && Object.hasOwn(roles,role) && roles[role].includes(capability));

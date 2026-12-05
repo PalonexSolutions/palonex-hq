@@ -125,3 +125,43 @@ Apply the pending batch, reapply grants, and run the effective grant
 verification script. Repeat apply to confirm no pending migrations. This
 checks a logical restore; hosted Neon recovery and PITR require separate
 owner verification. See [release readiness](RELEASE_READINESS.md).
+
+## Public account email controls
+
+Apply migration 012 and verify the updated runtime grants before serving this
+version. Coordinate the release with application writes and the identity mail
+worker paused during the schema and code cutover. Migration
+012 cancels old encrypted jobs whose recipient cannot be proven. Account holders
+can request fresh links after cutover. Check for case-insensitive public email
+duplicates before applying the migration. The new uniqueness index fails safely
+if duplicates exist.
+
+An operator can explicitly assign the Accounts email role with
+`npm run admin:staff -- account-role <staff-email> email`. The role permits
+reading public accounts and email status and audit, queueing reset and
+verification messages, and manually verifying the current address. Existing
+Accounts and Accounts security roles retain their existing permissions.
+
+Before manual verification, independently confirm control of the current
+mailbox. Require proof that the account holder received a fresh, unpredictable
+challenge delivered to that address through a controlled support channel.
+A caller's claim, a matching profile, or a sender address alone is insufficient. Select the ownership
+confirmation reason only after that check. The action requires the staff
+password, updates only the existing address, invalidates outstanding
+verification links, and queues a notice. The audit records the staff identity
+and attestation. Use the normal verification link if ownership is in doubt.
+
+A signed-in account holder starts a change with the current password. The old
+address receives a notice without a confirmation link. The proposed address
+receives a 30-minute link. Both a signed-in session on the requesting account
+and the new mailbox link are required to complete the change. The current
+address remains authoritative while pending. A successful completion verifies
+the new address, revokes public sessions, invalidates old links, and queues
+completion notices to both addresses. Expiration or supersession makes a link
+unusable. Pending requests do not reserve addresses, and the database unique
+index arbitrates competing confirmations and signups. Staff cannot initiate
+or approve a user's address change.
+
+Delivery never substitutes a different mailbox. A provider handoff already in
+progress can still reach its original recipient. An invalidated or expired
+link remains unusable even if that message arrives.

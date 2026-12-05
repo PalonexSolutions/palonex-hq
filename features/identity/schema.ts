@@ -25,6 +25,8 @@ export const forms = {
   verify: z.strictObject({ link }),
   reset: z.strictObject({ link, password, confirmation })
     .refine(values => values.password === values.confirmation, { message: "Passwords must match." }),
+  emailChange: z.strictObject({ email: publicEmail, password: existingPassword }),
+  confirmEmailChange: z.strictObject({ link }),
   profile: z.strictObject({ name }),
   password: z.strictObject({ currentPassword: existingPassword, password, confirmation })
     .refine(values => values.password === values.confirmation, { message: "Passwords must match." }),

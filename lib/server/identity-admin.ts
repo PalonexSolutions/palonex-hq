@@ -1,5 +1,6 @@
 import "server-only";
 import { getDatabase, transaction } from "./database.ts";
+import { cancelPendingEmailChange } from "./account-security.ts";
 import { HttpError } from "./http.ts";
 
 export async function identityCounts() {
@@ -40,6 +41,7 @@ export async function changeIdentityStatus(actor: string, id: string, from: "act
     const { rowCount } = await client.query('UPDATE palonex_private.identity_user SET status=$3,"updatedAt"=now() WHERE id=$1 AND status=$2', [id, from, to]);
     if (!rowCount) throw new HttpError(409, "This account changed or is unavailable. Refresh the list.");
     if (to === "suspended") {
+      await cancelPendingEmailChange(client, id, crypto.randomUUID());
       await client.query('DELETE FROM palonex_private.identity_session WHERE "userId"=$1', [id]);
       await client.query('UPDATE palonex_private.identity_mail SET consumed_at=now(),payload=NULL WHERE user_id=$1 AND consumed_at IS NULL', [id]);
     }

@@ -7,12 +7,12 @@ import { identityCounts, identityListing } from "@/lib/server/identity-admin";
 
 export default async function AdminAccounts() {
   const staff = await adminPage();
-  if (!await canStaff(staff.id,"accounts","manage")) notFound();
+  if (!await canStaff(staff.id,"accounts","read")) notFound();
   const [counts, listing] = await Promise.all([identityCounts(), identityListing("", 1)]);
   return <>
     <h1>Public accounts</h1>
     <Metrics values={[["Total accounts", counts.total], ["Verified", counts.verified], ["Suspended", counts.suspended]]} />
-    <PublicAccounts initial={{ ...listing, items: listing.items.map(account => ({
+    <PublicAccounts canManage={await canStaff(staff.id,"accounts","manage")} initial={{ ...listing, items: listing.items.map(account => ({
       ...account, createdAt: account.createdAt.toISOString(),
     })) }} />
   </>;

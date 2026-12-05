@@ -181,3 +181,46 @@ test("concurrent workers send once and skip expired or already-verified verifica
     await db.query("DELETE FROM palonex_private.identity_user WHERE id=$1",[id]);
   }
 });
+
+test("mail delivery pins the encrypted recipient and version, and terminal rejections never retry", async () => {
+  const address = `${randomUUID()}@example.test`;
+  const moved = `${randomUUID()}@example.test`;
+  const { user } = await identityAuth().api.signUpEmail({ body: {
+    name: "Pinned Recipient Fixture", email: address, password, consentVersion, consentedAt: new Date(),
+  } });
+  const id = user.id;
+  const { queueBoundMail } = await import("../../lib/server/identity-mail.ts");
+  const { PermanentMailFailure } = await import("../../lib/server/notifications.ts");
+  const delivered: { to: string; text: string }[] = [];
+  const provider = { async send(message: { to: string; text: string }) { delivered.push(message); } };
+  try {
+    await enqueueIdentityEmail("verify", id, "synthetic-verification-value");
+    const { rows: [job] } = await db.query<{ id: string }>("SELECT id FROM palonex_private.identity_mail WHERE user_id=$1", [id]);
+    await db.query("UPDATE palonex_private.identity_user SET email=$2,email_version=1 WHERE id=$1", [id, moved]);
+    assert.deepEqual(await deliverIdentityMail(provider, "sender@example.test", { jobId: job.id, kind: "verify" }), { sent: 0, failed: 0 });
+    assert.equal(delivered.length, 0);
+    const { rows: [cancelled] } = await db.query("SELECT payload, consumed_at IS NOT NULL AS cancelled FROM palonex_private.identity_mail WHERE id=$1", [job.id]);
+    assert.deepEqual(cancelled, { payload: null, cancelled: true });
+
+    const refreshed = { id, email: moved, email_version: 1, reset_generation: "0" };
+    const [oldNotice, newNotice, confirmation] = await transaction(async client => [
+      await queueBoundMail(client, refreshed, "changed_old", address, randomUUID()),
+      await queueBoundMail(client, refreshed, "changed_new", moved, randomUUID()),
+      await queueBoundMail(client, refreshed, "change", address, randomUUID()),
+    ]);
+    for (const notice of [oldNotice, newNotice]) {
+      assert.deepEqual(await deliverIdentityMail(provider, "sender@example.test", notice), { sent: 1, failed: 0 });
+    }
+    assert.deepEqual(delivered.map(entry => entry.to), [address, moved]);
+    assert.ok(delivered.every(entry => !entry.text.includes("#")));
+    let attempts = 0;
+    const rejecting = { async send() { attempts++; throw new PermanentMailFailure("Synthetic permanent failure"); } };
+    assert.deepEqual(await deliverIdentityMail(rejecting, "sender@example.test", confirmation), { sent: 0, failed: 1 });
+    assert.deepEqual(await deliverIdentityMail(rejecting, "sender@example.test", confirmation), { sent: 0, failed: 0 });
+    assert.equal(attempts, 1);
+    await db.query("UPDATE palonex_private.identity_mail SET expires_at=clock_timestamp() WHERE id=$1", [confirmation.jobId]);
+    await deliverIdentityMail(provider, "sender@example.test", confirmation);
+    const { rows: [audit] } = await db.query("SELECT count(*)::int AS count FROM palonex_private.account_security_audit WHERE target_id=$1", [id]);
+    assert.equal(audit.count, 3);
+  } finally { await db.query("DELETE FROM palonex_private.identity_user WHERE id=$1", [id]); }
+});

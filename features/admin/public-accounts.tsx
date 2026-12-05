@@ -10,7 +10,7 @@ type Account = {
 };
 type Results = { items: Account[]; more: boolean };
 
-export function PublicAccounts({ initial }: { initial: Results }) {
+export function PublicAccounts({ initial, canManage }: { initial: Results; canManage: boolean }) {
   const [results, setResults] = useState(initial);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -64,7 +64,7 @@ export function PublicAccounts({ initial }: { initial: Results }) {
           <Link href={`/admin/accounts/${account.id}`} prefetch={false}>View details for {account.name}</Link>
           <p>{account.emailVerified ? "Verified" : "Unverified"} · {account.status} · Created {account.createdAt.slice(0, 10)}</p>
           <p>Account reference {account.id}</p>
-          {selection === account.id && <div>
+          {canManage && selection === account.id && <div>
             <p>{account.status === "active" ? "Suspend this account and revoke its sessions?" : "Restore sign-in for this account?"}</p>
             <div className="admin-actions">
               <button className="button primary" disabled={busy} onClick={() => update(account)}>Confirm {account.status === "active" ? "suspension" : "reactivation"}</button>
@@ -72,7 +72,7 @@ export function PublicAccounts({ initial }: { initial: Results }) {
             </div>
           </div>}
         </div>
-        {selection !== account.id && <button className="button" disabled={busy}
+        {canManage && selection !== account.id && <button className="button" disabled={busy}
           onClick={() => setSelection(account.id)}>{account.status === "active" ? "Suspend" : "Reactivate"}</button>}
       </li>)}</ul> : <p>No public accounts match this search.</p>}
       <div className="admin-actions">

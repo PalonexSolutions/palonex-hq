@@ -348,6 +348,166 @@ test("reset generation and credentials, link, sessions and audit commit or roll 
   }
 });
 
+test("email staff controls and public address changes preserve recipients and roll back on queue failure", async () => {
+  const password = randomUUID();
+  const target = randomUUID(), staff = randomUUID(), competing = randomUUID();
+  const oldEmail = `${target}@example.test`;
+  const staffEmail = `${staff}@example.test`;
+  const competingEmail = `${competing}@example.test`;
+  const proposed = `${randomUUID()}@example.test`;
+  const superseded = `${randomUUID()}@example.test`;
+  const cookieFrom = (response: Response) => {
+    assert.equal(response.status, 200);
+    const cookie = response.headers.getSetCookie().find(value => value.includes("session_token="));
+    assert.ok(cookie);
+    return cookie.split(";")[0];
+  };
+  const send = (path: string, body: object, cookie?: string) => fetch(origin + "/api/" + path, {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
+  });
+  const login = (email: string, staff = false) => send(staff ? "admin/session" : "identity/login", { email, password });
+  const accountStatus = async () => (await owner.query(`
+    SELECT email,"emailVerified", email_version FROM palonex_private.identity_user WHERE id=$1`, [target])).rows[0];
+  const readLink = async (email: string, kind: "verify" | "reset" | "change") => {
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      "--conditions=react-server", "tests/helpers/read-identity-test-link.ts", email, kind,
+    ], { env: { ...process.env, APP_ORIGIN: origin, PUBLIC_AUTH_SECRET: secret, TEST_DATABASE_URL: fixture.href } });
+    return new URL(stdout).hash.slice(1);
+  };
+  async function createPublic(id: string, email: string, verified: boolean) {
+    await owner.query(`INSERT INTO palonex_private.identity_user
+      (id,name,email,"emailVerified","createdAt","updatedAt","consentVersion","consentedAt")
+      VALUES ($1,'Email Fixture',$2,$3,now(),now(),'test',now())`, [id, email, verified]);
+    await owner.query(`INSERT INTO palonex_private.identity_account
+      (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES ($1,$2,'credential',$2,$3,now(),now())`, [randomUUID(), id, await hashPassword(password)]);
+  }
+
+  try {
+    await createPublic(target, oldEmail, false);
+    await createPublic(competing, competingEmail, true);
+    await owner.query(`INSERT INTO palonex_private.admin_user (id,name,email,"emailVerified","createdAt","updatedAt")
+      VALUES ($1,'Email Staff Fixture',$2,true,now(),now())`, [staff, staffEmail]);
+    await owner.query(`INSERT INTO palonex_private.admin_account (id,"accountId","providerId","userId",password,"createdAt","updatedAt")
+      VALUES ($1,$2,'credential',$2,$3,now(),now())`, [randomUUID(), staff, await hashPassword(password)]);
+    await owner.query("INSERT INTO palonex_private.admin_staff (user_id,account_role) VALUES ($1,'manager')", [staff]);
+
+    const staffCookie = cookieFrom(await login(staffEmail, true));
+    const account = (action: string, reason?: string, cookie = staffCookie) =>
+      send("admin/accounts", { action, id: target, ...(reason ? { reason } : {}) }, cookie);
+    assert.equal((await account("email_status", undefined, "")).status, 401);
+    assert.equal((await account("email_status")).status, 403);
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='email' WHERE user_id=$1", [staff]);
+    assert.equal((await account("resend_verification", "user_request")).status, 403);
+    assert.equal((await send("admin/accounts", { action: "reauthenticate", password }, staffCookie)).status, 200);
+    assert.equal((await account("verify_email")).status, 400);
+    const resend = await account("resend_verification", "user_request");
+    assert.equal(resend.status, 200);
+    assert.deepEqual(await resend.json(), { queued: true });
+    const verification = await readLink(oldEmail, "verify");
+    await withoutInsert("identity_mail", async () => {
+      assert.equal((await account("verify_email", "ownership_confirmed")).status, 503);
+      assert.equal((await accountStatus()).emailVerified, false);
+    });
+    assert.equal((await account("verify_email", "ownership_confirmed")).status, 200);
+    assert.equal((await post("verify", { link: verification })).status, 400);
+    assert.equal((await account("resend_verification", "user_request")).status, 409);
+    assert.equal((await account("send_password_reset", "user_request")).status, 200);
+    const firstReset = await readLink(oldEmail, "reset");
+    const reset = (link: string) => post("reset", { link, password, confirmation: password });
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=clock_timestamp()-interval '1 second'
+      WHERE user_id=$1 AND kind='reset' AND consumed_at IS NULL`, [target]);
+    assert.equal((await reset(firstReset)).status, 400);
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=clock_timestamp()+interval '1 minute'
+      WHERE user_id=$1 AND kind='reset' AND consumed_at IS NULL`, [target]);
+    const resetRequests = await Promise.all(Array.from({ length: 2 },
+      () => account("send_password_reset", "user_request")));
+    assert.deepEqual(resetRequests.map(response => response.status), [200, 200]);
+    const { rowCount: usableJobs } = await owner.query(`SELECT 1 FROM palonex_private.identity_mail
+      WHERE user_id=$1 AND kind='reset' AND consumed_at IS NULL AND payload IS NOT NULL`, [target]);
+    assert.equal(usableJobs, 1);
+    assert.equal((await reset(firstReset)).status, 400);
+    const usableReset = await readLink(oldEmail, "reset");
+    assert.equal((await reset(usableReset)).status, 200);
+    assert.equal((await reset(usableReset)).status, 400);
+    assert.equal((await post("forgot", { email: oldEmail })).status, 202);
+    const staleReset = await readLink(oldEmail, "reset");
+
+    const signedIn = cookieFrom(await login(oldEmail));
+    const otherCookie = cookieFrom(await login(competingEmail));
+    const requestChange = (email: string, cookie = signedIn) => post("email-change", { email, password }, cookie);
+    const finish = (link: string, cookie = signedIn) => post("confirm-email-change", { link }, cookie);
+    const confirmation = await Promise.all([requestChange(superseded), requestChange(proposed.toUpperCase())]);
+    assert.deepEqual(confirmation.map(response => response.status), [202, 202]);
+    assert.deepEqual(await accountStatus(), { email: oldEmail, emailVerified: true, email_version: 0 });
+    assert.equal((await (await account("email_status")).json()).pending, true);
+    const racedLink = await readLink(oldEmail, "change");
+    // Make the final intended address deterministic after the concurrent requests.
+    assert.equal((await requestChange(proposed)).status, 202);
+    const link = await readLink(oldEmail, "change");
+    assert.equal((await finish(racedLink)).status, 400);
+    assert.equal((await finish(link, otherCookie)).status, 400);
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=clock_timestamp()-interval '1 second'
+      WHERE user_id=$1 AND kind='change' AND consumed_at IS NULL`, [target]);
+    assert.equal((await finish(link)).status, 400);
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=clock_timestamp()+interval '5 minutes'
+      WHERE user_id=$1 AND kind='change' AND consumed_at IS NULL`, [target]);
+    await owner.query("UPDATE palonex_private.identity_user SET email_version=1 WHERE id=$1", [target]);
+    assert.equal((await finish(link)).status, 400);
+    await owner.query("UPDATE palonex_private.identity_user SET email_version=0 WHERE id=$1", [target]);
+
+    // A unique index arbitrates the final email across accounts, including signups.
+    assert.equal((await requestChange(proposed, otherCookie)).status, 202);
+    const competitorLink = await readLink(competingEmail, "change");
+    await withoutInsert("identity_mail", async () => {
+      assert.equal((await finish(link)).status, 503);
+      assert.deepEqual(await accountStatus(), { email: oldEmail, emailVerified: true, email_version: 0 });
+    });
+    const concurrent = await Promise.all([
+      finish(link), account("send_password_reset", "user_request"), account("resend_verification", "user_request"),
+    ]);
+    assert.deepEqual(concurrent.map(response => response.status), [200, 200, 409]);
+    assert.equal((await finish(link)).status, 401);
+    assert.equal((await finish(competitorLink, otherCookie)).status, 409);
+    assert.equal((await login(oldEmail)).status, 401);
+    const newCookie = cookieFrom(await login(proposed));
+    assert.equal((await finish(link, newCookie)).status, 400);
+    const registering = registration();
+    assert.equal((await requestChange(registering.email, newCookie)).status, 202);
+    const contestedLink = await readLink(proposed, "change");
+    assert.equal((await post("register", registering)).status, 202);
+    assert.equal((await finish(contestedLink, newCookie)).status, 409);
+    await owner.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [registering.email]);
+    assert.equal((await post("reset", { link: staleReset, password, confirmation: password })).status, 400);
+    assert.deepEqual(await accountStatus(), { email: proposed, emailVerified: true, email_version: 1 });
+    const audit = await account("email_audit");
+    assert.equal(audit.status, 200);
+    const serialized = await audit.text();
+    assert.ok(serialized.includes("email_change_completed"));
+    for (const value of [password, verification, staleReset, firstReset, usableReset, link, competitorLink, racedLink, contestedLink, signedIn, staffCookie, proposed, oldEmail]) {
+      assert.ok(!serialized.includes(value) && !output.includes(value), "Private fixture values must stay out of logs and audit.");
+    }
+    const nextCompetitorEmail = `${randomUUID()}@example.test`;
+    assert.equal((await requestChange(nextCompetitorEmail, otherCookie)).status, 202);
+    const pendingDuringSuspension = await readLink(competingEmail, "change");
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='manager' WHERE user_id=$1", [staff]);
+    const [completion, suspended] = await Promise.all([
+      finish(pendingDuringSuspension, otherCookie),
+      send("admin/accounts", { action: "status", id: competing, from: "active", to: "suspended" }, staffCookie),
+    ]);
+    assert.equal(suspended.status, 200);
+    const { rows: [afterSuspension] } = await owner.query("SELECT email,status FROM palonex_private.identity_user WHERE id=$1", [competing]);
+    assert.ok(completion.status === 200 || completion.status === 401);
+    assert.deepEqual(afterSuspension, { email: completion.status === 200 ? nextCompetitorEmail : competingEmail, status: "suspended" });
+    await owner.query("UPDATE palonex_private.admin_staff SET enabled=false WHERE user_id=$1", [staff]);
+    assert.equal((await account("email_status")).status, 401);
+  } finally {
+    await owner.query("DELETE FROM palonex_private.identity_user WHERE id=ANY($1::text[])", [[target, competing]]);
+    await owner.query("DELETE FROM palonex_private.admin_user WHERE id=$1", [staff]);
+  }
+});
+
 test("the built app sends committed verification and reset jobs and retries failures via the authorized GET", async () => {
   assert.ok(!output.includes("fixture.resend_attempt"), "The paused app must not attempt delivery.");
   await stopServer();

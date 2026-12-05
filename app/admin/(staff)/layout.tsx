@@ -9,7 +9,7 @@ import { LogoutButton } from "@/features/admin/auth-controls";
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const staff = await adminPage();
-  const [role, catalogRole, hiringRole, partnershipRole, accounts, insights] = await Promise.all([operationsRole(staff.id), productRole(staff.id), recruitmentRole(staff.id), connectRole(staff.id), canStaff(staff.id,"accounts","manage"), canStaff(staff.id,"insights","read")]);
+  const [role, catalogRole, hiringRole, partnershipRole, accounts, insights] = await Promise.all([operationsRole(staff.id), productRole(staff.id), recruitmentRole(staff.id), connectRole(staff.id), canStaff(staff.id,"accounts","read"), canStaff(staff.id,"insights","read")]);
   return <div className="shell admin-shell">
     <header className="admin-header">
       <div><p className="eyebrow">PALONEX HQ ADMIN</p><p className="admin-staff-name">{staff.name}</p></div>
