@@ -9,11 +9,26 @@ export async function identityCounts() {
   return rows[0];
 }
 
+type PublicAccount = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: Date;
+  status: "active" | "suspended";
+};
+
+const publicAccountFields = 'id,name,email,"emailVerified","createdAt",status';
+
+export async function identityDetail(id: string) {
+  const { rows: [account] } = await getDatabase().query<PublicAccount>(`
+    SELECT ${publicAccountFields} FROM palonex_private.identity_user WHERE id=$1`, [id]);
+  return account ?? null;
+}
+
 export async function identityListing(search: string, page: number) {
-  const { rows } = await getDatabase().query<{
-    id: string; name: string; email: string; emailVerified: boolean; createdAt: Date; status: "active" | "suspended";
-  }>(`
-    SELECT id,name,email,"emailVerified","createdAt",status FROM palonex_private.identity_user
+  const { rows } = await getDatabase().query<PublicAccount>(`
+    SELECT ${publicAccountFields} FROM palonex_private.identity_user
     WHERE $1='' OR strpos(lower(concat_ws(' ',name,email,id)),lower($1))>0
     ORDER BY "createdAt" DESC,id DESC LIMIT 26 OFFSET $2`, [search, (page - 1) * 25]);
   return { items: rows.slice(0, 25), more: rows.length > 25 };

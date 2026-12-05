@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminRequest } from "./client";
 
@@ -60,6 +61,7 @@ export function PublicAccounts({ initial }: { initial: Results }) {
       {results.items.length ? <ul className="admin-rows">{results.items.map(account => <li key={account.id}>
         <div>
           <strong>{account.name}</strong><p>{account.email}</p>
+          <Link href={`/admin/accounts/${account.id}`} prefetch={false}>View details for {account.name}</Link>
           <p>{account.emailVerified ? "Verified" : "Unverified"} · {account.status} · Created {account.createdAt.slice(0, 10)}</p>
           <p>Account reference {account.id}</p>
           {selection === account.id && <div>
