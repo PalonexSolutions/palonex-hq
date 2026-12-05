@@ -66,7 +66,7 @@ for (const path of ["/#contact", "/contact"] as const) {
 test("HTTP contract rejects abuse and deduplicates persistent submissions", async ({ request }) => {
   const email = `${randomUUID()}@example.test`;
   try {
-    expect((await request.get("/api/health/database")).status()).toBe(200);
+    expect((await request.get("/api/health/live")).status()).toBe(200);
     expect((await request.get("/api/internal/notifications")).status()).toBe(401);
     const tokens = await Promise.all(Array.from({ length: 4 }, async () => {
       const response = await request.get("/api/enquiries");

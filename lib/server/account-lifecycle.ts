@@ -4,13 +4,12 @@ import { verifyPassword } from "better-auth/crypto";
 import type { AccountSecurityReason } from "../../features/admin/account-security.ts";
 import type { LifecycleAction, LifecycleState } from "../../features/admin/account-lifecycle.ts";
 import { getDatabase, transaction } from "./database.ts";
-import { accountActionStaff, accountSecurityAudit, cancelPendingEmailChange, recordAccountSecurity, type Staff } from "./account-security.ts";
+import { activeRecoveryApproval, accountActionStaff, accountSecurityAudit, cancelPendingEmailChange, recordAccountSecurity, type Staff } from "./account-security.ts";
 import { limitIdentity } from "./identity-auth.ts";
 import {
   lifecycleRecoveryApproval, lockLifecycleRecovery, queueBoundMail, scheduleIdentityMail, type LifecycleMail, type MailTarget,
 } from "./identity-mail.ts";
 import { HttpError } from "./http.ts";
-import { capabilityAllowed } from "./staff-capabilities.ts";
 
 type Target = MailTarget & { lifecycle_version: number; status: LifecycleState; emailVerified: boolean };
 type Desired = Exclude<LifecycleAction, "recover">;
@@ -108,7 +107,7 @@ export async function manageLifecycle(request: Request, actor: Staff, id: string
         ((action === "reactivate" || action === "recover") && target.status !== "suspended") ||
         (action === "recover" && !target.emailVerified)) throw conflict();
     if (action === "recover") {
-      const job = await lifecycleNotice(client, target, "lifecycle_recovery", requestId, actor.id);
+      const job = await lifecycleNotice(client, target, "lifecycle_recovery", requestId, `${actor.id}:${staff.recovery_version}`);
       await recordAccountSecurity(client, { ...audit, action, outcome: "succeeded", reason });
       return { status: target.status, version: target.lifecycle_version, job };
     }
@@ -132,13 +131,11 @@ export async function recoverSuspendedAccount(request: Request, link: string, pa
     const audit = { target: target.id, actor: target.id, actorType: "public", requestId } as const;
     const approver = target.status === "suspended" && target.emailVerified
       ? await lifecycleRecoveryApproval(client, target, link) : undefined;
-    const approval = approver ? (await client.query<{ account_role: string }>(
-      "SELECT account_role FROM palonex_private.admin_staff WHERE user_id=$1 AND enabled", [approver])).rows[0] : undefined;
-    const credential = approval && capabilityAllowed("accounts", approval.account_role, "recover") ?
+    const credential = await activeRecoveryApproval(client, approver) ?
       (await client.query<{ password: string | null }>(
         `SELECT password FROM palonex_private.identity_account WHERE "userId"=$1 AND "providerId"='credential'`, [target.id])).rows[0] : undefined;
     if (!credential?.password || !await verifyPassword({ hash: credential.password, password })
-      || await lifecycleRecoveryApproval(client, target, link) !== approver) {
+      || await lifecycleRecoveryApproval(client, target, link) !== approver || !await activeRecoveryApproval(client, approver)) {
       await recordAccountSecurity(client, { ...audit, actor: "identity-policy", actorType: "system", action: "recover_denied", outcome: "denied" });
       return;
     }

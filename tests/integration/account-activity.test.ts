@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import pg from "pg";
 import { accountActivity, accountActivityDetail, accountNotificationStatus, projectActivitySummary } from "../../lib/server/account-activity.ts";
 import { getDatabase } from "../../lib/server/database.ts";
@@ -72,6 +72,10 @@ test("activity merges authoritative sources and preserves keyset boundaries and 
     await assert.rejects(accountActivity(account, differentStaff, cursorOptions, 4, first.nextCursor), { status: 400 });
     await assert.rejects(accountActivity(account, staff, { actor: "staff" }, 4, first.nextCursor), { status: 400 });
     await assert.rejects(accountActivity(account, staff, {}, 4, first.nextCursor + "X"), { status: 400 });
+    const future = Date.now() + 16 * 60_000;
+    const clock = mock.method(Date, "now", () => future);
+    try { await assert.rejects(accountActivity(account, staff, {}, 4, first.nextCursor), { status: 400 }); }
+    finally { clock.mock.restore(); }
 
     await owner.query(`INSERT INTO palonex_private.account_security_audit
       (target_id,actor_id,actor_type,action,outcome,request_id)
@@ -97,7 +101,10 @@ test("activity merges authoritative sources and preserves keyset boundaries and 
     assert.equal((await accountActivity(account, staff, { source: "legacy_lifecycle" }, 20)).events.length, 1);
     assert.equal((await accountActivity(account, staff, { search: "'; DROP TABLE example; --" }, 20)).events.length, 0);
     assert.equal((await accountActivity(third, staff, {}, 20)).events.length, 0);
-    assert.equal((await accountActivity(account, staff, {}, 25)).events.length, 20);
+    await owner.query(`INSERT INTO palonex_private.account_security_audit
+      (target_id,actor_id,actor_type,action,outcome,request_id,created_at)
+      VALUES ($1,$2,'staff','revoke_sessions','denied',gen_random_uuid(),'2024-04-11T10:00:00Z')`, [account, staff]);
+    assert.equal((await accountActivity(account, staff, {}, 25)).events.length, 21);
     assert.ok(!activityFilters.safeParse({ from: "2020-01-01", to: "2022-01-01" }).success);
     assert.ok(!activityFilters.safeParse({ from: "0000-01-01", to: "0000-01-01" }).success);
     const unknown = projectActivitySummary({ source_rank: 2, sort_id: audit.id, action: "new_migration_action",
@@ -123,6 +130,10 @@ test("activity merges authoritative sources and preserves keyset boundaries and 
     }
 
     await assert.rejects(getDatabase().query("UPDATE palonex_private.account_security_audit SET outcome='denied' WHERE id=$1", [audit.id]), { code: "42501" });
+    const schema = await owner.query(`SELECT NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conrelid='palonex_private.identity_audit'::regclass AND contype='f'
+        AND confrelid='palonex_private.identity_user'::regclass) AS independent`);
+    assert.equal(schema.rows[0].independent, true);
     await assert.rejects(getDatabase().query("DELETE FROM palonex_private.identity_audit WHERE user_id=$1", [account]), { code: "42501" });
     await owner.query(`UPDATE palonex_private.identity_user SET status='soft_deleted',deleted_at=now(),deleted_by=$2 WHERE id=$1`, [account, staff]);
     await assert.rejects(accountActivity(account, staff, {}, 20), { status: 404 });
@@ -131,6 +142,7 @@ test("activity merges authoritative sources and preserves keyset boundaries and 
   } finally {
     await owner.query("DELETE FROM palonex_private.identity_user WHERE id=ANY($1::text[])", [[account, other, third]]);
     await owner.query("DELETE FROM palonex_private.account_security_audit WHERE target_id=$1", [account]);
+    await owner.query("DELETE FROM palonex_private.identity_audit WHERE user_id=$1", [account]);
     await owner.end();
     await getDatabase().end();
   }

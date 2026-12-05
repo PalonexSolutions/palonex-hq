@@ -57,7 +57,7 @@ test("activity summaries, detail and mail status respect distinct staff permissi
     expect((await api({ action: "activity", filters: { from: "2020-01-01", to: "2024-01-01" } })).status()).toBe(400);
 
     await scope.getByRole("button", { name: "Load more activity" }).press("Enter");
-    await expect(scope.getByRole("status")).toHaveText("22 events shown.");
+    await expect(scope.getByRole("status")).toHaveText("23 events shown.");
     await scope.getByRole("combobox", { name: "Category" }).selectOption("email");
     await scope.getByRole("button", { name: "Apply filters" }).press("Enter");
     await expect(scope.getByText("No recorded events match these filters.")).toBeVisible();

@@ -86,7 +86,10 @@ export async function POST(request: Request) {
     if (input.action === "revoke_sessions" || input.action === "require_password_reset") {
       return response.json(await changeAccountSecurity(actor, input.id, input.action, input.reason, response.requestId));
     }
-    if (input.action === "list") return response.json(await identityListing(input.search, input.page, await canStaff(actor.id, "accounts", "read_lifecycle")));
+    if (input.action === "list") {
+      await limitIdentity(request, "account_lookup", actor.id);
+      return response.json(await identityListing(input.search, input.page, await canStaff(actor.id, "accounts", "read_lifecycle")));
+    }
     throw new HttpError(400, "Check the account or search fields.");
   } catch (error) { return response.error(error); }
 }

@@ -7,7 +7,7 @@ Use Node 24, npm, and Docker Compose. The Compose database uses trust authentica
 1. Run `npm ci` and `docker compose up -d --wait`.
 2. Copy `.env.example` to `.env.local` and set `ENQUIRY_SIGNING_SECRET` using `openssl rand -hex 32`.
 3. Set `APP_ORIGIN` to the exact browser origin, for example `http://localhost:3000`. Run `npm run db:migrate`.
-4. Run `npm run dev`, open the homepage and use the business enquiry section. Check `GET /api/health/database` before submitting.
+4. Run `npm run dev`, open the homepage and use the business enquiry section. Check public `GET /api/health/live` before submitting. Use the configured operator bearer for database readiness.
 5. Use a fresh database for integration and browser tests. The outbox integration test dispatches from the test queue and must run against an otherwise empty local database. See [the testing guide](TESTING_GUIDE.md).
 
 ## Production setup
@@ -20,7 +20,8 @@ Follow the [production deployment guide](PRODUCTION_DEPLOYMENT_GUIDE.md) for Neo
 | --- | --- |
 | GET `/api/enquiries` | Issues a signed form token and minimum wait. Returns no enquiry data. |
 | POST `/api/enquiries` | Requires same-origin JSON, consent and a valid token. Returns a UUID on creation or an identical replay. |
-| GET `/api/health/database` | Returns readiness or a generic 503. |
+| GET `/api/health/live` | Public process liveness. |
+| GET `/api/health/database` | Operator bearer required. Returns readiness or a generic 503. |
 | GET `/api/internal/notifications` | Requires bearer authentication and explicit mail opt-in. A manual invocation processes up to five due deliveries. |
 
 The token enforces a 2.5-second minimum age and expires after two hours. Identical retries with the same valid token get the original reference. Separate tokens represent separate submissions. Fixed hourly quotas are three per normalized email, 12 per trusted IP or 60 for the shared fallback, and 240 overall. The database stores HMACs for rate-limit keys. These controls reduce abuse but cannot verify mailbox ownership or prove a submitter is human.

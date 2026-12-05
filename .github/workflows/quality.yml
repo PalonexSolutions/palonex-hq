@@ -27,6 +27,8 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       TEST_DATABASE_URL: postgresql://palonex@127.0.0.1:5432/palonex_ci
+      TEST_RUNTIME_DATABASE_URL: postgresql://palonex_runtime@127.0.0.1:5432/palonex_ci
+      REGISTRATION_TEST_DATABASE_URL: postgresql://palonex@127.0.0.1:5432/palonex_registration_regression
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -37,15 +39,22 @@ jobs:
       - run: npm run lint && npm run typecheck && npm run test:unit
       - name: Build without runtime secrets
         run: npm run build
-      - name: Apply and verify migrations
-        env:
-          DATABASE_URL_UNPOOLED: postgresql://palonex@127.0.0.1:5432/palonex_ci
-        run: npm run db:migrate && npm run db:status
+      - name: Verify migrations and restricted fixture grants
+        run: |
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE palonex_runtime LOGIN; CREATE ROLE palonex_maintenance LOGIN;'
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE palonex_registration_regression;'
+          for fixture_url in "$TEST_DATABASE_URL" "$REGISTRATION_TEST_DATABASE_URL"; do
+            DATABASE_URL_UNPOOLED="$fixture_url" npm run db:migrate -- apply
+            DATABASE_URL_UNPOOLED="$fixture_url" npm run db:status
+            psql "$fixture_url" -v ON_ERROR_STOP=1 < db/ops/grants.sql
+            psql "$fixture_url" -v ON_ERROR_STOP=1 < db/ops/verify-grants.sql
+          done
       - run: npm run test:integration
+      - run: npm run test:registration-endpoint
       - run: npx playwright install --with-deps chromium
       - name: Browser checks with generated test secrets
         run: |
-          export DATABASE_URL="$TEST_DATABASE_URL" APP_ORIGIN=http://127.0.0.1:3100
+          export DATABASE_URL="$TEST_RUNTIME_DATABASE_URL" APP_ORIGIN=http://127.0.0.1:3100
           export ENQUIRY_SIGNING_SECRET="$(openssl rand -hex 32)"
           export PUBLIC_AUTH_SECRET="$(openssl rand -hex 32)" BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           export CRON_SECRET="$(openssl rand -hex 32)" MAIL_WORKERS_ENABLED=false

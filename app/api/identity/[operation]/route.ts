@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { forms } from "@/features/identity/schema";
 import { checkOrigin } from "@/lib/server/enquiry-security";
-import { getDatabase, transaction } from "@/lib/server/database";
+import { transaction } from "@/lib/server/database";
 import { currentIdentity, identityAuth, identityAuthInTransaction, limitIdentity, requireIdentity } from "@/lib/server/identity-auth";
 import { registerIdentity } from "@/lib/server/register-identity";
 import { consumeIdentityLink, lockResetTarget } from "@/lib/server/identity-mail";
@@ -46,6 +46,7 @@ export async function GET(request: Request, { params }: Props) {
 export async function POST(request: Request, { params }: Props) {
   const { operation } = await params;
   if (operation === "register") return registerIdentity(request);
+  const requestId = crypto.randomUUID();
   try {
     checkOrigin(request);
     const auth = identityAuth().api;
@@ -53,7 +54,10 @@ export async function POST(request: Request, { params }: Props) {
 
     if (operation === "logout") {
       const user = await requireIdentity(headers);
-      await getDatabase().query("DELETE FROM palonex_private.identity_session WHERE id=$1 AND \"userId\"=$2", [user.sessionId, user.id]);
+      await transaction(async client => {
+        await client.query("SELECT 1 FROM palonex_private.identity_user WHERE id=$1 FOR UPDATE", [user.id]);
+        await client.query('DELETE FROM palonex_private.identity_session WHERE id=$1 AND "userId"=$2', [user.sessionId, user.id]);
+      });
       return cookies(checked(await auth.signOut({ headers, asResponse: true }), "Sign-out could not be completed."));
     }
     const payload = await readJson(request, 6500);
@@ -74,6 +78,8 @@ export async function POST(request: Request, { params }: Props) {
         if (!account || user.id !== account.id || account.status !== "active" || !account.emailVerified || account.reset_required) {
           throw new HttpError(401, "Invalid email or password.");
         }
+        await recordAccountSecurity(client, { target: account.id, actor: account.id, actorType: "public",
+          action: "public_sign_in", outcome: "succeeded", requestId });
         return cookies(response);
       });
     }
@@ -92,10 +98,12 @@ export async function POST(request: Request, { params }: Props) {
       const { link } = parse(forms.verify, payload);
       await limitIdentity(request, operation, link);
       await transaction(async client => {
-        await lockResetTarget(client, link, "verify");
+        const { id: target } = await lockResetTarget(client, link, "verify");
         const token = await consumeIdentityLink(operation, link, client);
         checked(await identityAuthInTransaction(client).api.verifyEmail({ query: { token }, asResponse: true }),
           "This link is invalid, expired or already used. Request a new link.");
+        await recordAccountSecurity(client, { target, actor: target, actorType: "public",
+          action: "self_email_verified", outcome: "succeeded", requestId });
       });
       return json({ ok: true });
     }
@@ -147,7 +155,18 @@ export async function POST(request: Request, { params }: Props) {
       await limitIdentity(request, operation, user.id);
       if (operation === "profile") {
         const { name } = parse(forms.profile, payload);
-        await getDatabase().query('UPDATE palonex_private.identity_user SET name=$2,"updatedAt"=now() WHERE id=$1 AND status=\'active\'', [user.id, name]);
+        await transaction(async client => {
+          // Serialize on the same account row as logout-sensitive security and lifecycle changes.
+          const locked = await client.query(`SELECT 1 FROM palonex_private.identity_user WHERE id=$1
+            AND status='active' AND "emailVerified" AND NOT reset_required FOR UPDATE`, [user.id]);
+          const session = locked.rowCount && (await client.query(`SELECT 1 FROM palonex_private.identity_session
+            WHERE id=$1 AND "userId"=$2 AND "expiresAt">clock_timestamp()`, [user.sessionId, user.id])).rowCount;
+          if (!session) throw new HttpError(401, "Sign in to your verified PaLoNex account.");
+          const { rowCount } = await client.query(`UPDATE palonex_private.identity_user SET name=$2,"updatedAt"=now()
+            WHERE id=$1 AND name IS DISTINCT FROM $2`, [user.id, name]);
+          if (rowCount) await recordAccountSecurity(client, { target: user.id, actor: user.id, actorType: "public",
+            action: "profile_updated", outcome: "succeeded", requestId });
+        });
         return json({ ok: true });
       }
       const { currentPassword, password } = parse(forms.password, payload);

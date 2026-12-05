@@ -5,11 +5,11 @@
 1. Validate the exact release commit locally. Run lint, typecheck, unit and PostgreSQL integration tests, the production build, the built-endpoint registration regressions, and the desktop and mobile browser suite. Use disposable local PostgreSQL, synthetic accounts, and paused mail workers. [Testing guide](TESTING_GUIDE.md)
 2. Before authorizing a release, confirm the intended commit on `main`, the Vercel Production target, the canonical `APP_ORIGIN`, and the Production Neon branch pin and restricted runtime role. Confirm that the mail gate and scheduled retry workflow match the approved release state. Record the recovery timestamp, rollback deployment, owner on duty, and sign-off without copying credentials. [Security checklist](PRODUCTION_SECURITY_CHECKLIST.md)
 3. When authorized, release the validated `main` commit through Vercel's Production deployment workflow. In Vercel, confirm the deployed commit, Production target, and Ready status before marking the release verified.
-4. Verify the HTTPS registration page on the canonical apex, the `www` redirect, and a 200 with `{"status":"ok"}` from `GET /api/health/database`. Check the deployed commit's runtime logs for new health or registration errors. Keep the Production release smoke checks read-only. Use the local regression suite for registration writes, queue recovery, and verification. The Production health probe checks connectivity and read access only.
+4. Verify the HTTPS registration page on the canonical apex, the `www` redirect, a 200 from public `GET /api/health/live`, and a 200 with `{"status":"ok"}` from operator-authenticated `GET /api/health/database`. Check the deployed commit's runtime logs for new health or registration errors. Keep the Production release smoke checks read-only. Use the local regression suite for registration writes, queue recovery, and verification. The Production health probe checks connectivity and read access only.
 
 ## Monitoring and email
 
-- Watch Vercel deployment status, runtime errors and manual worker invocation logs. Use a lightweight HTTPS monitor against `/api/health/database`; 503 signals database connectivity or missing runtime read access. This probe reports no internal details and does not prove write permissions or email delivery.
+- Watch Vercel deployment status, runtime errors and manual worker invocation logs. Use a lightweight external HTTPS monitor against `/api/health/live`. For operator readiness, call `/api/health/database` with the approved bearer through a protected client. A readiness 503 signals database connectivity or incomplete schema or read access. This probe reports no internal details and does not prove write permissions or email delivery.
 - In Neon, monitor database connections, pool wait, errors and compute wake-up latency. Keep two connections per warm Vercel process initially. Review connection limits and CPU before changing pool settings.
 - In Vercel logs, watch `database.health_failed`, `database.idle_connection_error`, `enquiry.submit_failed`, `admin.login_failed`, `identity.request_failed`, and HTTP status 429 events. Inspect worker summaries `notifications.run_completed` and `identity.mail_run_completed`, failed delivery events, manual authentication failures and 503s.
 - The staff notification screen shows enquiry job age and failures. Use the following aggregate-only query from an authorized read session for identity mail. Review the first failed event in Vercel and provider status in Resend. A sent timestamp means the provider accepted the request. Bounces and delivery confirmations require the provider's dashboard.
@@ -229,3 +229,50 @@ remain visible only while the underlying queue record is retained. Ordinary
 profile edits, successful sign-ins, and many self-service verification events
 have no durable account audit entry. Missing entries do not establish whether
 an action occurred.
+
+## Identity sprint release gate
+
+Review the [identity release evidence and environment inventory](IDENTITY_RELEASE_REVIEW.md)
+before scheduling this release. Confirm live GitHub main and the reviewed SHA,
+the required CI results, and the approved fast-forward publication. Keep Vercel
+Production Branch set to `main` under project Git settings. Preview suppression
+is unverified. Confirm a Production-only Git deployment policy before any
+publication. Vercel's repository-level `git.deploymentEnabled` can disable
+automatic deployments for matching branches and enable `main` explicitly.
+For a separately approved repository configuration, verify that
+`git.deploymentEnabled` disables `"*"` and explicitly enables `"main"`
+before relying on the exception.
+Verify the effective policy, including machine-driven pushes and GitHub
+integration behavior. An ignored build that creates a cancelled Preview fails
+the no-Preview requirement. Keep the release blocked if suppression cannot be
+established. [Vercel Git configuration](https://vercel.com/docs/project-configuration/git-configuration)
+
+Verify the Production Neon branch and an owner-confirmed pre-migration snapshot
+and recovery window. Record the snapshot identifier, timestamp, expiry and
+rollback owner. Confirm the reviewed app SHA and plan a write and worker pause
+for the migration-to-code cutover. Inspect the live ledger with `npm run db:status`
+using the direct, TLS-verified operator connection. Reconcile ledger checksums
+before applying anything. Apply pending migrations in repository order through
+015, rerun status, and verify scoped grants. The runtime must use the pinned
+pooled endpoint and must lack CREATE in both application and public schemas.
+Investigate any grant verifier failure with the database owner.
+
+After approved publication, verify the exact SHA on Vercel Production, HTTPS and
+HSTS, public liveness and operator readiness. Verify staff sign-in, directory,
+account detail, scoped history, and queue status using approved credentials and
+read-only checks where possible. Check private headers on identity link pages.
+Use the local restricted-runtime regression suite for write, denial and mocked
+mail scenarios. Require separate approval for a live email or Production write
+smoke test. Verify the worker gate, scheduled retry secret and queue backlog
+before any dispatch. Keep the readiness bearer in trusted operator tooling
+because it also authenticates the workers where enabled and use public liveness
+for external monitoring.
+
+For incident mitigation pause approved workers and limit new writes. Roll back
+application code only to a confirmed schema-compatible revision. Prefer a
+reviewed forward fix when new audit actions or recovery versions have been
+written. Application rollback leaves migration and audit history in place.
+Recover only under owner direction from the approved recovery point, with
+reconciliation of writes, bearer links and session state before traffic resumes.
+Review old queued work before restarting delivery because accepted provider
+submissions cannot be recalled. Record rollback disposition and audit preservation.

@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import { after } from "next/server.js";
 import { getDatabase, transaction } from "./database.ts";
 import { identityConfig, identityKey } from "./identity-config.ts";
-import { recordAccountSecurity } from "./account-security.ts";
+import { activeRecoveryApproval, recordAccountSecurity } from "./account-security.ts";
 import { HttpError } from "./http.ts";
 import { PermanentMailFailure, type MailProvider } from "./notifications.ts";
 import { mailWorkersEnabled, workerProvider } from "./worker.ts";
@@ -228,6 +228,10 @@ export async function deliverIdentityMail(provider: MailProvider, from: string, 
     if (!current) return "skipped";
     if (!current.valid || current.expired || row.attempts > 5) {
       await close(row, current.valid && !current.expired ? "failed" : "cancelled", row.kind === "change" && current.expired);
+      return "skipped";
+    }
+    if (row.kind === "lifecycle_recovery" && !await activeRecoveryApproval(db, payload.authorizedBy)) {
+      await close(row, "cancelled");
       return "skipped";
     }
     const { subject, path, notice } = messages[row.kind];

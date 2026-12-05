@@ -88,7 +88,7 @@ export default async function PublicAccountDetail({ params }: { params: Promise<
       <p>Status: {lifecycle.status.replaceAll("_", " ")}</p>
       {lifecycle.changedAt && <p>Last transition: {dateTime(lifecycle.changedAt)}</p>}
       {lifecycle.deletedAt && <p>Soft deleted: {dateTime(lifecycle.deletedAt)}</p>}
-      {lifecycle.recoveryPending && <p>Recovery awaiting account-holder confirmation.</p>}
+      {lifecycle.recoveryPending && <p>Recovery challenge outstanding.</p>}
       {lifecycle.status !== "soft_deleted" && <AccountSecurityPanel id={id.data} version={lifecycle.version}
         actions={lifecycleActions.filter(action => capabilityAllowed("accounts", role, action) &&
           (action === "soft_delete" || (action === "suspend" ? lifecycle.status === "active" :

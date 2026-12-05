@@ -62,7 +62,7 @@ async function startServer(mailEnabled: boolean) {
   });
   for (const stream of [server.stdout, server.stderr]) stream?.on("data", chunk => { output += chunk.toString(); });
   await waitFor(() => output.includes("Ready in"), "Next.js startup");
-  const health = await fetch(origin + "/api/health/database", { signal: AbortSignal.timeout(5000) });
+  const health = await fetch(origin + "/api/health/database", { headers: { Authorization: `Bearer ${cronSecret}` }, signal: AbortSignal.timeout(5000) });
   assert.equal(health.status, 200);
 }
 
@@ -199,7 +199,8 @@ test("reset generation and credentials, link, sessions and audit commit or roll 
   const state = async () => (await owner.query(`SELECT reset_required AS required,reset_generation::int AS generation
     FROM palonex_private.identity_user WHERE id=$1`, [target])).rows[0];
   const sessions = async () => (await owner.query('SELECT 1 FROM palonex_private.identity_session WHERE "userId"=$1', [target])).rowCount;
-  const auditCount = async () => (await owner.query('SELECT 1 FROM palonex_private.account_security_audit WHERE target_id=$1', [target])).rowCount;
+  const auditCount = async () => (await owner.query(`SELECT 1 FROM palonex_private.account_security_audit WHERE target_id=$1
+    AND action IN ('revoke_sessions','require_password_reset','complete_password_reset')`, [target])).rowCount;
   const login = (password = input.password) => post("login", { email: input.email, password });
   const status = (cookie: string) => fetch(origin + "/api/identity/session", { headers: { Cookie: cookie } });
   async function recoveryLink() {
@@ -298,7 +299,7 @@ test("reset generation and credentials, link, sessions and audit commit or roll 
     assert.equal((await login()).status, 401);
     assert.equal((await login(newPassword)).status, 200);
     const { rows: [event] } = await owner.query(`SELECT actor_id,actor_type,action,outcome,reason_code
-      FROM palonex_private.account_security_audit WHERE target_id=$1 AND actor_type='public'`, [target]);
+      FROM palonex_private.account_security_audit WHERE target_id=$1 AND action='complete_password_reset'`, [target]);
     assert.deepEqual(event, { actor_id: target, actor_type: "public", action: "complete_password_reset", outcome: "succeeded", reason_code: null });
     assert.equal(await auditCount(), 3);
     for (const value of [staffPassword, input.password, newPassword, olderLink, freshLink, priorSession.token, originalHash, publicCookie, staff]) {
@@ -464,10 +465,33 @@ test("email staff controls and public address changes preserve recipients and ro
       assert.equal((await finish(link)).status, 503);
       assert.deepEqual(await accountStatus(), { email: oldEmail, emailVerified: true, email_version: 0 });
     });
+    const gate = new pg.Client({ connectionString: fixture.href });
+    await gate.connect();
+    await gate.query("BEGIN");
+    let completing: Promise<Response> | undefined;
+    let resetting: Promise<Response> | undefined;
+    try {
+      await gate.query("SELECT 1 FROM palonex_private.identity_user WHERE id=$1 FOR UPDATE", [target]);
+      completing = finish(link);
+      let waitingForAccount = false;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const waiting = await owner.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+          AND usename='palonex_runtime' AND wait_event_type='Lock'
+          AND strpos(query,'SELECT id,email,email_version,reset_generation,status')>0`);
+        if (waiting.rowCount) { waitingForAccount = true; break; }
+        await delay(15);
+      }
+      assert.equal(waitingForAccount, true);
+      resetting = reset(staleReset);
+    } finally {
+      await gate.query("ROLLBACK");
+      await gate.end();
+      await Promise.allSettled([completing, resetting]);
+    }
     const concurrent = await Promise.all([
-      finish(link), account("send_password_reset", "user_request"), account("resend_verification", "user_request"),
+      completing, account("send_password_reset", "user_request"), account("resend_verification", "user_request"), resetting,
     ]);
-    assert.deepEqual(concurrent.map(response => response.status), [200, 200, 409]);
+    assert.deepEqual(concurrent.map(response => response?.status), [200, 200, 409, 400]);
     assert.equal((await finish(link)).status, 401);
     assert.equal((await finish(competitorLink, otherCookie)).status, 409);
     assert.equal((await login(oldEmail)).status, 401);
@@ -584,14 +608,27 @@ test("lifecycle transitions enforce permissions, invalidate credentials, recover
     await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=now()-interval '1 second'
       WHERE kind='lifecycle_recovery' AND user_id=$1 AND consumed_at IS NULL`, [id]);
     assert.equal((await recover(password)).status, 400);
+    await owner.query(`UPDATE palonex_private.identity_mail SET expires_at=now()+interval '1 minute'
+      WHERE kind='lifecycle_recovery' AND user_id=$1 AND consumed_at IS NULL`, [id]);
+    await owner.query("UPDATE palonex_private.admin_staff SET enabled=false WHERE user_id=$1", [staff]);
+    assert.equal((await recover(password)).status, 400);
+    await owner.query("UPDATE palonex_private.admin_staff SET enabled=true WHERE user_id=$1", [staff]);
+    assert.equal((await recover(password)).status, 400);
     assert.equal((await admin("recover", 1)).status, 200);
     const fresh = await link("lifecycle_recovery");
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='manager' WHERE user_id=$1", [staff]);
+    assert.equal((await recover(password, fresh)).status, 400);
+    await owner.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1", [staff]);
+    assert.equal((await recover(password, fresh)).status, 400);
     await owner.query("UPDATE palonex_private.identity_user SET reset_required=true,reset_generation=reset_generation+1 WHERE id=$1", [id]);
     assert.equal((await recover(password, fresh)).status, 400);
     assert.equal((await admin("recover", 1)).status, 200);
     const finalLink = await link("lifecycle_recovery");
-    assert.equal((await recover(password, finalLink)).status, 200);
-    assert.equal((await recover(password, finalLink)).status, 400);
+    const [recoveryOne, recoveryTwo, staleSuspension] = await Promise.all([
+      recover(password, finalLink), recover(password, finalLink), admin("suspend", 1),
+    ]);
+    assert.deepEqual([recoveryOne.status, recoveryTwo.status].sort(), [200, 400]);
+    assert.equal(staleSuspension.status, 409);
     assert.equal((await login()).status, 401);
     assert.deepEqual(await current(), { status: "active", lifecycle_version: 2, emailVerified: true, reset_required: true });
 
@@ -601,7 +638,6 @@ test("lifecycle transitions enforce permissions, invalidate credentials, recover
     if ((await current()).status === "active") assert.equal((await admin("soft_delete", 4)).status, 200);
     assert.equal((await current()).status, "soft_deleted");
     assert.equal((await login()).status, 401);
-    assert.equal((await admin("reactivate", (await current()).lifecycle_version)).status, 409);
     const retention = await admin("retention_status");
     assert.equal(retention.status, 200);
     assert.deepEqual(await retention.json(), {
@@ -643,6 +679,26 @@ test("lifecycle transitions enforce permissions, invalidate credentials, recover
     const { rows: [reactivated] } = await owner.query(
       'SELECT status,"emailVerified" FROM palonex_private.identity_user WHERE id=$1', [unverifiedUser.id]);
     assert.deepEqual(reactivated, { status: "active", emailVerified: verification.status === 200 });
+
+    assert.equal((await post("forgot", { email: unverified.email })).status, 202);
+    const precedingReset = await link("reset", unverified.email);
+    const [firstDelete, secondDelete, racingResetCompletion, racingIssuance] = await Promise.all([
+      updateUnverified("soft_delete", 2), updateUnverified("soft_delete", 2),
+      post("reset", { link: precedingReset, password, confirmation: password }),
+      post("forgot", { email: unverified.email }),
+    ]);
+    assert.deepEqual([firstDelete.status, secondDelete.status].sort(), [200, 409]);
+    assert.equal((await updateUnverified("reactivate", 3)).status, 409);
+    assert.ok([200, 400].includes(racingResetCompletion.status));
+    assert.equal(racingIssuance.status, 202);
+    const { rowCount: liveResetJobs } = await owner.query(`SELECT 1 FROM palonex_private.identity_mail
+      WHERE user_id=$1 AND kind='reset' AND consumed_at IS NULL AND payload IS NOT NULL`, [unverifiedUser.id]);
+    assert.equal(liveResetJobs, 0);
+    assert.equal((await post("reset", { link: precedingReset, password, confirmation: password })).status, 400);
+
+    await owner.query(`UPDATE palonex_private.admin_session SET "expiresAt"=now()-interval '1 second' WHERE "userId"=$1`, [staff]);
+    assert.equal((await admin("lifecycle_status")).status, 401);
+    await owner.query(`UPDATE palonex_private.admin_session SET "expiresAt"=now()+interval '1 minute' WHERE "userId"=$1`, [staff]);
     await owner.query("UPDATE palonex_private.admin_staff SET enabled=false WHERE user_id=$1", [staff]);
     assert.equal((await admin("lifecycle_status")).status, 401);
   } finally {
@@ -650,6 +706,72 @@ test("lifecycle transitions enforce permissions, invalidate credentials, recover
     await owner.query("DELETE FROM palonex_private.private_document WHERE owner_id=$1", [id]);
     await owner.query("DELETE FROM palonex_private.identity_user WHERE id=$1", [id]);
     await owner.query("DELETE FROM palonex_private.admin_user WHERE id=$1", [staff]);
+  }
+});
+
+test("the built identity boundary rejects unsafe requests and audits committed changes", async () => {
+  const fixtureAccount = registration();
+  const postRaw = (path: string, body: string, headers: Record<string, string>) => fetch(origin + path, {
+    method: "POST", headers, body, signal: AbortSignal.timeout(10_000),
+  });
+  const same = { Origin: origin, "Content-Type": "application/json" };
+  const rawEndpoint = "/api/identity/register";
+  assert.equal((await postRaw(rawEndpoint, "{}", { "Content-Type": "application/json" })).status, 403);
+  assert.equal((await postRaw(rawEndpoint, "{}", { ...same, "Sec-Fetch-Site": "cross-site" })).status, 403);
+  assert.equal((await postRaw(rawEndpoint, "{", same)).status, 400);
+  assert.equal((await postRaw(rawEndpoint, "x".repeat(7000), same)).status, 413);
+  assert.equal((await postRaw(rawEndpoint, "{}", { ...same, "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await post("register", { ...fixtureAccount, actor: randomUUID() })).status, 400);
+  const noCredential = await fetch(origin + "/api/health/database");
+  assert.equal(noCredential.status, 401);
+  assert.deepEqual(await (await fetch(origin + "/api/health/live")).json(), { status: "ok" });
+  const ready = await fetch(origin + "/api/health/database", { headers: { Authorization: `Bearer ${cronSecret}` } });
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), { status: "ok" });
+
+  try {
+    assert.equal((await post("register", fixtureAccount)).status, 202);
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      "--conditions=react-server", "tests/helpers/read-identity-test-link.ts", fixtureAccount.email, "verify",
+    ], { env: { ...process.env, APP_ORIGIN: origin, PUBLIC_AUTH_SECRET: secret, TEST_DATABASE_URL: fixture.href } });
+    const link = new URL(stdout).hash.slice(1);
+    await withoutInsert("account_security_audit", async () => {
+      assert.equal((await post("verify", { link })).status, 503);
+    });
+    assert.equal((await post("verify", { link })).status, 200);
+    assert.equal((await post("verify", { link })).status, 400);
+    const fixed = randomUUID();
+    const login = () => post("login", { email: fixtureAccount.email, password: fixtureAccount.password },
+      `palonex-public.session_token=${fixed}`);
+    await withoutInsert("account_security_audit", async () => {
+      const denied = await login();
+      assert.equal(denied.status, 503);
+      assert.equal(denied.headers.getSetCookie().length, 0);
+      const rows = await owner.query(`SELECT 1 FROM palonex_private.identity_session s
+        JOIN palonex_private.identity_user u ON u.id=s."userId" WHERE u.email=$1`, [fixtureAccount.email]);
+      assert.equal(rows.rowCount, 0);
+    });
+    const signedIn = await login();
+    assert.equal(signedIn.status, 200);
+    const cookie = signedIn.headers.getSetCookie().find(value => value.includes("session_token="));
+    assert.ok(cookie && !cookie.includes(fixed));
+    const session = cookie.split(";")[0];
+    const profile = { name: "<strong>Unicode Ω</strong>" };
+    await withoutInsert("account_security_audit", async () => {
+      assert.equal((await post("profile", profile, session)).status, 503);
+      const { rows: [user] } = await owner.query("SELECT name FROM palonex_private.identity_user WHERE email=$1", [fixtureAccount.email]);
+      assert.equal(user.name, fixtureAccount.name);
+    });
+    assert.equal((await post("profile", profile, session)).status, 200);
+    const rendered = await fetch(origin + "/account", { headers: { Cookie: session } });
+    assert.equal(rendered.status, 200);
+    assert.ok(!(await rendered.text()).includes(profile.name));
+    const { rows } = await owner.query(`SELECT a.action FROM palonex_private.account_security_audit a
+      JOIN palonex_private.identity_user u ON a.target_id::text=u.id WHERE u.email=$1 ORDER BY a.created_at`, [fixtureAccount.email]);
+    assert.deepEqual(rows.map(row => row.action), ["self_email_verified", "public_sign_in", "profile_updated"]);
+    assert.ok(!output.includes(link) && !output.includes(fixtureAccount.password) && !output.includes(session));
+  } finally {
+    await owner.query("DELETE FROM palonex_private.identity_user WHERE email=$1", [fixtureAccount.email]);
   }
 });
 

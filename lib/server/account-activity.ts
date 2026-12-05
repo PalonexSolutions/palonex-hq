@@ -11,6 +11,9 @@ import { HttpError } from "./http.ts";
 import { identityKey } from "./identity-config.ts";
 
 const descriptions = {
+  public_sign_in: ["authentication", "Account sign-in", "A public account session was issued."],
+  profile_updated: ["account", "Profile updated", "The account holder updated their profile."],
+  self_email_verified: ["email", "Email verified", "The account holder completed email verification."],
   registered: ["account", "Account created", "The account record was created."],
   revoke_sessions: ["security", "Session revocation", "Staff requested revocation of public sessions."],
   require_password_reset: ["security", "Password reset required", "Staff requested a password reset requirement."],
@@ -67,7 +70,12 @@ function decodeCursor(cursor: string | undefined, binding: string) {
     || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
     throw new HttpError(400, "The activity page link is invalid.");
   }
-  try { return cursorShape.parse(JSON.parse(Buffer.from(body, "base64url").toString("utf8"))); }
+  try {
+    const position = cursorShape.parse(JSON.parse(Buffer.from(body, "base64url").toString("utf8")));
+    const age = Date.now() - Date.parse(position.anchor);
+    if (!Number.isFinite(age) || age >= 15 * 60_000) throw new Error("Expired cursor");
+    return position;
+  }
   catch { throw new HttpError(400, "The activity page link is invalid."); }
 }
 

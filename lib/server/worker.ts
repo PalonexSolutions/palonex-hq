@@ -9,11 +9,15 @@ export function mailWorkersEnabled(env: Environment = process.env) {
   return env.MAIL_WORKERS_ENABLED === "true";
 }
 
-export function authorizeWorker(request: Request, env: Environment = process.env) {
+export function requireOperatorBearer(request: Request, env: Environment = process.env) {
   const secret = env.CRON_SECRET;
   if (!secret || secret.length < 32 || !equalSecret(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
     throw new HttpError(401, "Unauthorized.");
   }
+}
+
+export function authorizeWorker(request: Request, env: Environment = process.env) {
+  requireOperatorBearer(request, env);
   return mailWorkersEnabled(env);
 }
 

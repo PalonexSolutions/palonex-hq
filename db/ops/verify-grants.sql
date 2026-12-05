@@ -22,18 +22,22 @@ BEGIN
       'enquiry_audit','enquiry_notes','identity_audit','insight_audit','product_audit',
       'intern_audit','connect_audit','connect_note','connect_update','account_security_audit'
     ] LOOP
-      IF has_table_privilege(check_role,'palonex_private.'||audit_table,'UPDATE,DELETE,TRUNCATE')
+      IF has_table_privilege(check_role,'palonex_private.'||audit_table,'UPDATE,DELETE,TRUNCATE,TRIGGER')
         OR has_any_column_privilege(check_role,'palonex_private.'||audit_table,'UPDATE') THEN
         RAISE EXCEPTION 'Unsafe audit privileges: % on %', check_role, audit_table;
       END IF;
     END LOOP;
-    FOREACH audit_table IN ARRAY ARRAY['staff_access_audit','private_document','private_document_audit','schema_migrations'] LOOP
+    FOREACH audit_table IN ARRAY ARRAY['staff_access_audit','private_document','private_document_audit','intern_document','admin_verification','schema_migrations'] LOOP
       IF has_table_privilege(check_role,'palonex_private.'||audit_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(check_role,'palonex_private.'||audit_table,'SELECT,INSERT,UPDATE,REFERENCES') THEN
         RAISE EXCEPTION 'Operator-only table accessible: % on %', check_role, audit_table;
       END IF;
     END LOOP;
-    IF has_table_privilege(check_role,'palonex_private.admin_staff','INSERT,UPDATE,DELETE,TRUNCATE')
+    IF has_function_privilege(check_role,'palonex_private.advance_staff_recovery_authorization()','EXECUTE')
+      OR has_database_privilege(check_role,current_database(),'CREATE')
+      OR has_schema_privilege(check_role,'public','CREATE')
+      OR has_table_privilege(check_role,'palonex_private.identity_user','DELETE,TRUNCATE,TRIGGER')
+      OR has_table_privilege(check_role,'palonex_private.admin_staff','INSERT,UPDATE,DELETE,TRUNCATE')
       OR has_any_column_privilege(check_role,'palonex_private.admin_staff','INSERT,UPDATE') THEN
       RAISE EXCEPTION 'Unsafe staff provisioning privileges: %',check_role;
     END IF;

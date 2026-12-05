@@ -17,12 +17,14 @@ export default {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         { key: "X-Frame-Options", value: "DENY" },
+        ...(process.env.VERCEL_ENV === "production"
+          ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
       ] },
       { source: "/admin/:path*", headers: privateHeaders },
       { source: "/api/admin/:path*", headers: privateHeaders },
       { source: "/api/identity/:path*", headers: privateHeaders },
       { source: "/api/internal/:path*", headers: privateHeaders },
-      { source: "/account/notifications", headers: privateHeaders },
+      { source: "/account/:path*", headers: privateHeaders },
       { source: "/api/account/notifications", headers: privateHeaders },
       { source: "/api/connect/:path*", headers: privateHeaders },
       { source: "/connect/:privatePage(dashboard|organization|requests)/:path*", headers: privateHeaders },
@@ -30,7 +32,7 @@ export default {
       { source: "/internhub/:candidate(profile|dashboard|applications|settings|login|register)/:path*", headers: privateHeaders },
       { source: "/api/enquiries", headers: privateHeaders },
       { source: "/api/health/database", headers: privateHeaders },
-      { source: "/:identityPage(account|login|register|forgot-password|reset-password|verify-email)", headers: privateHeaders },
+      { source: "/:identityPage(account|login|register|forgot-password|reset-password|verify-email|recover-account)", headers: privateHeaders },
     ];
   },
 } satisfies NextConfig;

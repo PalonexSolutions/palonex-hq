@@ -105,6 +105,16 @@ test("verified identity, durable email, single-use links, recovery and audited s
   assert.equal((await identityListing(id, 1)).items[0].status, "suspended");
   const pending = await db.query<{ id: string }>(
     "SELECT id FROM palonex_private.identity_mail WHERE user_id=$1 AND kind='lifecycle_suspended' AND consumed_at IS NULL", [id]);
+  await manageLifecycle(request, staff, id, "recover", 1, "policy_requirement", randomUUID());
+  const recovery = await db.query<{ id: string }>(
+    "SELECT id FROM palonex_private.identity_mail WHERE user_id=$1 AND kind='lifecycle_recovery' AND consumed_at IS NULL", [id]);
+  await db.query("UPDATE palonex_private.admin_staff SET account_role='manager' WHERE user_id=$1", [actor]);
+  await db.query("UPDATE palonex_private.admin_staff SET account_role='lifecycle' WHERE user_id=$1", [actor]);
+  let staleSends = 0;
+  assert.deepEqual(await deliverIdentityMail({ async send() { staleSends++; } }, "sender@example.test",
+    { jobId: recovery.rows[0].id, kind: "lifecycle_recovery" }), { sent: 0, failed: 0 });
+  assert.equal(staleSends, 0);
+  assert.equal((await db.query("SELECT terminal_outcome FROM palonex_private.identity_mail WHERE id=$1", [recovery.rows[0].id])).rows[0].terminal_outcome, "cancelled");
   await manageLifecycle(request, staff, id, "reactivate", 1, "policy_requirement", randomUUID());
   assert.deepEqual(await deliverIdentityMail({ async send() { assert.fail("Obsolete suspension should not send."); } },
     "sender@example.test", { jobId: pending.rows[0].id, kind: "lifecycle_suspended" }), { sent: 0, failed: 0 });

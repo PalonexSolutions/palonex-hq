@@ -18,7 +18,8 @@ type SecurityEvent = {
     | "old_address_notice_queued" | "email_delivery_failed" | "email_delivery_cancelled"
     | LifecycleAction | "suspend_initiated" | "reactivate_initiated" | "soft_delete_initiated"
     | "recover_completed" | "recover_denied" | "lifecycle_links_invalidated"
-    | "lifecycle_notice_queued" | "lifecycle_notice_cancelled" | "lifecycle_notice_failed";
+    | "lifecycle_notice_queued" | "lifecycle_notice_cancelled" | "lifecycle_notice_failed"
+    | "public_sign_in" | "profile_updated" | "self_email_verified";
   requestId: string;
   outcome: "succeeded" | "denied";
   reason?: AccountSecurityReason;
@@ -71,6 +72,7 @@ export async function accountSecurityAudit(id: string, domain: "security" | "ema
       WHEN a.action IN ('suspend','reactivate','soft_delete','recover','suspend_initiated','reactivate_initiated',
         'soft_delete_initiated','recover_completed','recover_denied','lifecycle_links_invalidated',
         'lifecycle_notice_queued','lifecycle_notice_cancelled','lifecycle_notice_failed') THEN 'lifecycle'
+      WHEN a.action IN ('public_sign_in','profile_updated','self_email_verified') THEN 'activity'
       ELSE 'email' END=$2
     ORDER BY a.created_at DESC, a.id DESC LIMIT 20`, [id, domain]);
   return rows;
@@ -92,14 +94,23 @@ export async function reauthenticateStaff(request: Request, actor: Staff, passwo
 
 export async function accountActionStaff(client: PoolClient, actor: Staff,
   action: SecurityAction | LifecycleAction | "send_password_reset" | "resend_verification" | "verify_email") {
-  const { rows: [staff] } = await client.query<{ role: string | null; fresh: boolean }>(`
-    SELECT a.account_role AS role, COALESCE(s.reauthenticated_at >
+  const { rows: [staff] } = await client.query<{ role: string | null; fresh: boolean; recovery_version: string }>(`
+    SELECT a.account_role AS role,a.recovery_authorization_version AS recovery_version, COALESCE(s.reauthenticated_at >
       clock_timestamp()-interval '5 minutes' AND s.reauthenticated_at <= clock_timestamp(), false) AS fresh
     FROM palonex_private.admin_staff a JOIN palonex_private.admin_session s ON s."userId"=a.user_id
     WHERE a.user_id=$1 AND a.enabled AND s.id=$2 AND s."expiresAt">clock_timestamp()`, [actor.id, actor.sessionId]);
   if (!staff) throw new HttpError(401, "Administrator authentication required.");
   if (!capabilityAllowed("accounts", staff.role, action)) throw new HttpError(403, "Account security access is required.");
   return staff;
+}
+
+export async function activeRecoveryApproval(db: Pick<PoolClient, "query">, reference: string | undefined) {
+  const [staffId, approvalVersion] = reference?.split(":") ?? [];
+  if (!staffId || !approvalVersion) return false;
+  const { rows: [approval] } = await db.query<{ account_role: string }>(`
+    SELECT account_role FROM palonex_private.admin_staff
+    WHERE user_id=$1 AND enabled AND recovery_authorization_version::text=$2`, [staffId, approvalVersion]);
+  return !!approval && capabilityAllowed("accounts", approval.account_role, "recover");
 }
 
 export async function changeAccountSecurity(actor: Staff, target: string, action: SecurityAction, reason: AccountSecurityReason, requestId: string) {
