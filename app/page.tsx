@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/public-metadata";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, Blocks, BrainCircuit, Braces, FlaskConical, GraduationCap, Network, Terminal } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Blocks, BrainCircuit, Braces, FlaskConical, GraduationCap, Network, Terminal } from "lucide-react";
 import { EnquiryForm } from "@/features/enquiries/form";
 import { BrandWordmark } from "@/components/site";
 import { ProductCard } from "@/components/products";
@@ -10,11 +10,14 @@ import { featuredProducts } from "@/lib/server/products";
 export const dynamic = "force-dynamic";
 import "./home.css";
 
-export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: { url: "/" } };
+export const metadata = publicMetadata(
+  "/", "AI products and engineering tools",
+  "Explore PaLoNex AI concepts, use browser-based engineering tools and find ways to learn or collaborate with our team.",
+);
 
 const pillars = [
-  { name: "PaLoNex HQ", description: "Our company platform for products, research and engineering tools.", icon: Blocks, href: "/about" },
-  { name: "AI SuperApp", description: "Explore AI product ideas and their current availability.", icon: BrainCircuit, href: "/products" },
+  { name: "PaLoNex HQ", description: "Meet the company and see how we choose problems to solve.", icon: Blocks, href: "/about" },
+  { name: "AI SuperApp", description: "Discover the concepts behind our planned AI platform.", icon: BrainCircuit, href: "/products" },
   { name: "InternHub", description: "Browse open internships and manage your applications.", icon: GraduationCap, href: "/internhub" },
   { name: "Connect", description: "Propose a collaboration and track it with PaLoNex.", icon: Network, href: "/connect" },
 ];
@@ -27,8 +30,8 @@ export default async function Home() {
         <div className="shell home-hero-inner">
           <div className="home-hero-copy">
             <p className="eyebrow">Palonex Solutions Private Limited</p>
-            <h1>Building with AI.{" "}<span>Engineering for people.</span></h1>
-            <p className="lede">PaLoNex is a technology company developing AI product concepts, browser-based engineering tools, and practical learning opportunities.</p>
+            <h1>Building with AI.{" "}<span>Tools for everyday work.</span></h1>
+            <p className="lede">At PaLoNex, we build browser tools for developers and explore how AI could help people learn, communicate and make everyday decisions.</p>
             <div className="actions">
               <Link href="#ecosystem" className="button primary">Explore the ecosystem <ArrowDown size={17} aria-hidden /></Link>
               <Link href="/tools" className="button">Open engineering tools <ArrowRight size={17} aria-hidden /></Link>
@@ -60,9 +63,10 @@ export default async function Home() {
 
       <section className="section shell">
         <div className="section-heading">
-          <div><p className="eyebrow">AI products</p><h2>AI for everyday needs</h2></div>
+          <div><p className="eyebrow">AI products</p><h2>Inside the product portfolio</h2></div>
           <Link href="/products" className="text-link">Explore all products <ArrowRight size={17} aria-hidden /></Link>
         </div>
+        {products.length === 0 && <p className="lede">Visit the directory to browse the full catalog.</p>}
         <div className="card-grid three">
           {products.map((product) => (
             <ProductCard key={product.slug} product={product} compact />
@@ -75,7 +79,7 @@ export default async function Home() {
           <article className="home-labs">
             <p className="eyebrow"><FlaskConical size={17} aria-hidden /> Research and innovation</p>
             <h2>PaLoLabs</h2>
-            <p className="lede">Explore our research direction in applied AI, accessible technology, and practical engineering.</p>
+            <p className="lede">How could software help someone navigate a visual task or communicate across barriers? See how we plan to test ideas in accessible technology and applied AI.</p>
             <Link className="text-link" href="/labs">Explore PaLoLabs <ArrowRight size={17} aria-hidden /></Link>
           </article>
           <div>
@@ -84,6 +88,12 @@ export default async function Home() {
               <div><h3>Engineering tools</h3><p>Format JSON, convert CSV and compare text directly in your browser.</p>
                 <Link className="text-link" href="/tools">Browse the tools <ArrowRight size={16} aria-hidden /></Link>
                 <Link className="text-link" href="/tools/json"><Braces size={16} aria-hidden /> Open JSON formatter</Link>
+              </div>
+            </article>
+            <article className="home-work-row">
+              <BookOpen size={23} aria-hidden />
+              <div><h3>Insights</h3><p>Find engineering notes, research topics and company updates.</p>
+                <Link className="text-link" href="/insights">Browse insights <ArrowRight size={16} aria-hidden /></Link>
               </div>
             </article>
             <article className="home-work-row">
@@ -98,7 +108,12 @@ export default async function Home() {
 
       <section className="section closing" id="contact">
         <div className="shell closing-inner">
-          <div><p className="eyebrow">Vision and mission</p><h2>Make technology more useful and accessible.</h2><p className="lede">Our mission is to create practical technology products and learning opportunities for students, developers, innovators and professionals.</p><Link className="text-link" href="/about">About the company <ArrowRight size={16} aria-hidden /></Link></div>
+          <div>
+            <p className="eyebrow">Contact PaLoNex</p>
+            <h2>What are you working on?</h2>
+            <p className="lede">Tell us about a problem you’d like to solve, a product you’re curious about or a project we could explore together.</p>
+            <Link className="text-link" href="/about">About the company <ArrowRight size={16} aria-hidden /></Link>
+          </div>
           <EnquiryForm />
         </div>
       </section>

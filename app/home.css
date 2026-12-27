@@ -78,3 +78,20 @@
   .home-hero-brand { min-height: 0; padding-block: 24px; }
   .home-hero-brand .brand-wordmark { width: min(100%, 170px); }
 }
+
+.home-hero h1 { text-wrap: balance; }
+.home-hero-brand { position: relative; overflow: hidden; isolation: isolate; }
+.home-hero-brand::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(circle at 50% 45%, transparent 0 35px, #c6ad721f 36px, transparent 37px);
+  mask-image: radial-gradient(circle at 50% 45%, transparent 32%, black 80%);
+}
+@media (max-width: 520px) {
+  .ecosystem-grid { grid-template-columns: 1fr; }
+  .ecosystem-link { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
+  .ecosystem-icon { grid-row: span 2; margin: 0; }
+  .home-hero-inner { gap: 22px; }
+}

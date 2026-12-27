@@ -29,6 +29,7 @@ export function ProductCard({ product, compact = false, sectioned = false }: { p
         <div className="product-card-meta"><span>{product.category_name}</span><ProductStatus product={product} /></div>
         <Heading>{product.name}</Heading>
         <p>{product.description}</p>
+        {!compact && <p className="product-audience"><strong>Who it’s for</strong>{product.audience}</p>}
         <Link className="text-link product-card-link" href={productPath(product.slug)}>
           Explore {product.name} <ArrowRight size={16} aria-hidden />
         </Link>
@@ -84,6 +85,9 @@ export function ProductCallToAction({ product }: { product: Product }) {
     {app && <a className="button primary" href={app} rel="external">{product.status === "beta" ? "Open beta" : "Open application"} <ArrowRight size={16} aria-hidden /></a>}
     {website && website !== app && <a className="button" href={website} rel="external">Product website</a>}
     {!app && (product.status === "available" || product.status === "beta") && <p className="lede">An application link is currently unavailable.</p>}
-    <Link className={app ? "button" : "button primary"} href="/products">Explore the portfolio <ArrowRight size={16} aria-hidden /></Link>
+    <Link className={app ? "button" : "button primary"} href={`/contact?category=product&product=${product.slug}`}>
+      Ask about {product.name} <ArrowRight size={16} aria-hidden />
+    </Link>
+    <Link className="text-link" href="/products">Explore the portfolio <ArrowRight size={16} aria-hidden /></Link>
   </div>;
 }

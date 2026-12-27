@@ -1,3 +1,4 @@
+import { NavigationLink } from "./navigation-link";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -27,20 +28,28 @@ export function BrandWordmark({ decorative = false, eager = false }: { decorativ
   );
 }
 
+// Only one placement is displayed. Keep tab order aligned with each header layout.
+function MainNavigation({ placement }: { placement: "desktop" | "compact" }) {
+  return (
+    <nav className={`main-navigation main-navigation-${placement}`} aria-label="Main navigation">
+      {navigation.map(([label, href]) => <NavigationLink key={href} href={href}>{label}</NavigationLink>)}
+      {placement === "compact" && <NavigationLink className="mobile-contact" href="/contact">Get in touch</NavigationLink>}
+    </nav>
+  );
+}
+
 export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="shell header-inner">
         <Brand />
-        <nav className="main-navigation" aria-label="Main navigation">
-          {navigation.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
-          <Link className="mobile-contact" href="/contact">Get in touch</Link>
-        </nav>
+        <MainNavigation placement="desktop" />
         <div className="header-controls">
           <AccountNavigation />
           <ThemeToggle />
-          <Link className="button header-action" href="/contact">Get in touch <ArrowRight size={15} aria-hidden /></Link>
+          <NavigationLink className="button header-action" href="/contact">Get in touch <ArrowRight size={15} aria-hidden /></NavigationLink>
         </div>
+        <MainNavigation placement="compact" />
       </div>
     </header>
   );
@@ -68,6 +77,8 @@ export function SiteFooter() {
             <Link href="/products">AI products</Link>
             <Link href="/tools">Engineering tools</Link>
             <Link href="/opportunities">Learning and community</Link>
+            <Link href="/internhub">InternHub internships</Link>
+            <Link href="/connect">Connect partnerships</Link>
           </div>
         </nav>
       </div>

@@ -1,16 +1,12 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { StorySection } from "@/components/company-story";
 import { PageIntro } from "@/components/site";
 
-const description = "Explore the planned research directions and prototyping approach of PaLoLabs, the PaLoNex research and innovation division.";
-
-export const metadata: Metadata = {
-  title: "PaLoLabs",
-  description,
-  alternates: { canonical: "/labs" },
-  openGraph: { title: "PaLoLabs | Research and Innovation", description, url: "/labs", siteName: "PaLoNex", type: "website" },
-};
+export const metadata = publicMetadata(
+  "/labs", "PaLoLabs",
+  "Explore planned research in applied AI, accessibility and software engineering at PaLoLabs.",
+);
 
 export default function Labs() {
   return (
@@ -42,6 +38,7 @@ export default function Labs() {
       <StorySection title="How research informs products">
         <p>A promising prototype could inform a feature or a new product. Moving it into the PaLoNex ecosystem would require further assessment of reliability, accessibility and how it serves the people using it.</p>
         <p>PaLoLabs has yet to publish research or experimental results.</p>
+        <p><Link className="text-link" href="/contact?category=collaboration">Discuss a research question <span aria-hidden="true">→</span></Link></p>
         <p><Link className="text-link" href="/about">About PaLoNex <span aria-hidden="true">→</span></Link></p>
       </StorySection>
     </div>

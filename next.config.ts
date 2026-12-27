@@ -7,6 +7,9 @@ const privateHeaders = [
 ];
 
 export default {
+  async redirects() {
+    return [{ source: "/palolabs", destination: "/labs", permanent: true }];
+  },
   poweredByHeader: false,
   outputFileTracingIncludes: { "/api/admin/insights{,/**}": ["./public/insights/media/**/*"] },
   async headers() {

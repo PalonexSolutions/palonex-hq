@@ -1,5 +1,31 @@
 # Project status
 
+## Current handover snapshot — Sprint 1 local implementation
+
+The existing application has a locally implemented Sprint 1 corporate and product-discovery refinement. It has **not** been committed, pushed, merged, or deployed as part of Sprint 1. The required working branch is `main` at `68a972fa8bda03d1e5b69102f344cd822e90b013`. Before these handover documents were added, Git showed 18 modified tracked files, five untracked files, and nothing staged. Those 23 files must be preserved. The final status will also include these documentation changes.
+
+Implemented locally: homepage and shared navigation refinements; About, Contact, PaLoLabs (`/labs`), Opportunities, product directory and seven detail-page improvements; shared public metadata; editable product enquiry context; Contact focus and error feedback; registration unit-test environment isolation. Existing PostgreSQL product publication, auth, staff, enquiry, and email boundaries remain in place. All seven named product entries remain **concepts**, with no approved application launch URLs implied. See `SPRINT_1.md` for the implementation inventory.
+
+| Latest verification for this workspace | Result |
+| --- | --- |
+| ESLint | Passed (reported earlier; not rerun during documentation work) |
+| Generated route types and TypeScript | Passed (reported earlier) |
+| Unit tests | 30/30 passed after registration test isolation fix |
+| Production build | Passed |
+| Contact Playwright browser tests | 6/6 passed on configured desktop and mobile Chromium projects with synthetic/intercepted responses |
+| Selected public-site browser tests | 7/7 passed on desktop with system Chromium |
+| Destination-validation integration test | Blocked before assertions: `TEST_DATABASE_URL` unset; test requires a dedicated localhost database URL |
+| Catalog-backed and database-writing suites | Not rerun in final environment; no verified isolated local database was available |
+| Manual accessibility | Earlier sampled keyboard, focus, zoom and responsive review reported as passed; screen-reader testing unavailable and untested |
+
+The browser runs used Playwright 1.65.1 and `/usr/bin/chromium` through the existing process-only `PLAYWRIGHT_CHROMIUM_EXECUTABLE` setting. A matching Playwright Chromium download was blocked by HTTP 403. Earlier broader local test counts in `SPRINT_1.md` belong to the previous fixture environment and should not be read as a current full-suite pass. No Production or database data was changed during the final gate.
+
+Pending release work: provide and verify a disposable localhost PostgreSQL fixture before running database-backed suites; complete or explicitly accept the remaining manual screen-reader, cross-browser, and performance review gaps; obtain owner review of the complete uncommitted diff and separate approval for any commit, push, or deployment. This status is **not** a release authorization. `HANDOVER.md` explains workspace transfer and the exact first task for the receiving account.
+
+## Historical product transformation milestone 1 snapshot
+
+The material below records an earlier project milestone. Its test totals, feature availability descriptions, and next-milestone recommendations are historical and may conflict with the current code. Use the current snapshot above and source files for handover decisions.
+
 ## Product transformation milestone 1
 
 The public shell and homepage use a official matte-black, champagne-gold and warm-ivory design system, with the original dark navy brand plate. The original PaLoNex logo, wordmark artwork and both persisted themes remain in use. The public website distinguishes the company platform and working tools from the planned products and platforms. Production-facing identity, staff, enquiry and email services remain within the existing application.

@@ -7,7 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://palonexsolutions.in"),
   title: { default: "PaLoNex | AI, learning and engineering", template: "%s | PaLoNex" },
-  description: "Palonex Solutions Private Limited brings together artificial intelligence, education, engineering and opportunity.",
+  description: "Discover PaLoNex products, engineering tools, research plans and opportunities to collaborate.",
   icons: { icon: { url: "/brand/palonex-logo.png", type: "image/png" } },
   openGraph: { type: "website", siteName: "PaLoNex" },
 };

@@ -49,6 +49,8 @@ for (const [index, [name, slug]] of productPages.entries()) {
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     }
 
+    await expect(page.getByRole("link", { name: `Ask about ${name}` })).toHaveAttribute("href", `/contact?category=product&product=${slug}`);
+    await expect(page.getByRole("navigation", { name: "Main navigation" }).locator("[aria-current=location]")).toHaveText("Products");
     await expect(page).toHaveTitle(`${name} AI concept | PaLoNex`);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://palonexsolutions.in/products/${slug}`);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /^A concept for .+/);
@@ -250,3 +252,21 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page).toHaveURL("/about");
   });
 }
+
+test("research alias, keyboard navigation and unpublished enquiry fallback", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/palolabs");
+  await expect(page).toHaveURL("/labs");
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
+  const active = page.getByRole("navigation", { name: "Main navigation" }).locator("[aria-current=page]");
+  await expect(active).toHaveText("PaLoLabs");
+  await active.focus();
+  await page.keyboard.press("Tab");
+  const insights = page.getByRole("navigation", { name: "Main navigation" }).locator("a[href='/insights']");
+  await expect(insights).toBeFocused();
+  await expect(insights).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/insights");
+  await page.goto("/contact?category=product&product=unknown-concept");
+  await expect(page.getByLabel("Subject")).toHaveValue("");
+});

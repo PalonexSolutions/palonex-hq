@@ -12,7 +12,23 @@ const request = (value = origin) => new Request(origin + "/api/identity/register
   method: "POST", headers: { Origin: value, "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
+const environmentKeys = ["APP_ORIGIN", "VERCEL_ENV", "PUBLIC_AUTH_SECRET", "BETTER_AUTH_SECRET",
+  "DATABASE_URL", "DATABASE_URL_UNPOOLED", "NEON_RUNTIME_HOST"] as const;
+
+async function withIsolatedEnvironment(run: () => Promise<void>) {
+  const previous = environmentKeys.map(key => [key, process.env[key]] as const);
+  for (const key of environmentKeys) delete process.env[key];
+  try { await run(); }
+  finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 test("registration diagnoses origin, secrets, database initialization and connection without leaking internals", async t => {
+  await withIsolatedEnvironment(async () => {
   const logs: string[] = [];
   t.mock.method(console, "error", (value: string) => logs.push(value));
   t.mock.method(console, "warn", (value: string) => logs.push(value));
@@ -54,9 +70,11 @@ test("registration diagnoses origin, secrets, database initialization and connec
   for (const secret of [body.email, body.password, host, process.env.DATABASE_URL, process.env.PUBLIC_AUTH_SECRET]) {
     assert.ok(!logs.join("\n").includes(secret));
   }
+  });
 });
 
 test("registration rejects unknown fields without echoing their names", async () => {
+  await withIsolatedEnvironment(async () => {
   process.env.APP_ORIGIN = origin;
   process.env.VERCEL_ENV = "production";
   const unknownField = "fixture-token-that-must-not-be-reflected";
@@ -66,6 +84,7 @@ test("registration rejects unknown fields without echoing their names", async ()
   }));
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "Check your details and try again." });
+  });
 });
 
 test("diagnostics preserve safe SQLSTATE and Better Auth status without logging messages or metadata", async t => {

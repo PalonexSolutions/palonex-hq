@@ -1,22 +1,18 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { StorySection } from "@/components/company-story";
 import { PageIntro } from "@/components/site";
 
-const description = "Learn how Palonex Solutions Private Limited approaches technology, product development and practical engineering.";
-
-export const metadata: Metadata = {
-  title: "About PaLoNex",
-  description,
-  alternates: { canonical: "/about" },
-  openGraph: { title: "About PaLoNex", description, url: "/about", siteName: "PaLoNex", type: "website" },
-};
+export const metadata = publicMetadata(
+  "/about", "About PaLoNex",
+  "Learn how Palonex Solutions Private Limited approaches technology, product development and practical engineering.",
+);
 
 export default function About() {
   return (
     <div className="shell content-page company-story">
       <PageIntro label="About PaLoNex" title="Palonex Solutions Private Limited">
-        PaLoNex is a technology and AI-focused product company. Our ecosystem brings together software tools, learning opportunities and research for students, developers, innovators and professionals.
+        PaLoNex builds software for developers and explores AI applications for everyday tasks. We also connect students and collaborators with projects through InternHub and Connect.
       </PageIntro>
 
       <StorySection title="Mission and vision">
@@ -40,7 +36,7 @@ export default function About() {
       </StorySection>
 
       <StorySection title="Products and research">
-        <p>Our product ecosystem includes engineering tools and introductions to products and initiatives at different stages of development. PaLoLabs is the research and innovation division, where we plan to explore ideas that could inform future products.</p>
+        <p>Our <Link className="text-link" href="/tools">engineering tools</Link> let you format data and compare text in your browser. At PaLoLabs, we plan to test ideas for future products against specific needs in learning and communication.</p>
         <p><Link className="text-link" href="/labs">Explore PaLoLabs <span aria-hidden="true">→</span></Link></p>
         <p><Link className="text-link" href="/products">Browse the product ecosystem <span aria-hidden="true">→</span></Link></p>
       </StorySection>
